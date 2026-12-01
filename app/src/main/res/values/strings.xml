@@ -314,5 +314,8 @@
     <string name="uwu_bg_transparent">Trong suốt</string>
     <string name="uwu_bg_clear">Xóa</string>
     <string name="uwu_bg_picker_title">Chọn màu nền UwU</string>
+    <string name="uwu_character_yoon">Yoon</string>
+    <string name="uwu_character_delebi">Delebi</string>
+    <string name="uwu_nervous_bpm_label">Ngưỡng căng thẳng (BPM): %d</string>
     <string name="uwu_drag_hint">Kéo UwU để đặt vị trí, hoặc chạm phím đàn để thử</string>
 </resources>

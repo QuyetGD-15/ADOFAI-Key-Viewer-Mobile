@@ -314,5 +314,8 @@
     <string name="uwu_bg_transparent">투명</string>
     <string name="uwu_bg_clear">지우기</string>
     <string name="uwu_bg_picker_title">UwU 배경색</string>
+    <string name="uwu_character_yoon">Yoon</string>
+    <string name="uwu_character_delebi">델레비</string>
+    <string name="uwu_nervous_bpm_label">체감 BPM 임계값: %d</string>
     <string name="uwu_drag_hint">UwU를 드래그해 배치하거나 건반을 눌러 테스트하세요</string>
 </resources>

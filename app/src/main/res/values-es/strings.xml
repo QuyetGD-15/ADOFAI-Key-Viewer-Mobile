@@ -316,5 +316,8 @@
     <string name="uwu_bg_transparent">Transparente</string>
     <string name="uwu_bg_clear">Quitar</string>
     <string name="uwu_bg_picker_title">Color de fondo de UwU</string>
+    <string name="uwu_character_yoon">Yoon</string>
+    <string name="uwu_character_delebi">Delebi</string>
+    <string name="uwu_nervous_bpm_label">Umbral de BPM nervioso: %d</string>
     <string name="uwu_drag_hint">Arrastra UwU para ubicarlo o toca el piano para probar</string>
 </resources>

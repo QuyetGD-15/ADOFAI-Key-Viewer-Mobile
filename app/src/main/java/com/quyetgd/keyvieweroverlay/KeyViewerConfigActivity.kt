@@ -45,6 +45,7 @@ import com.quyetgd.keyvieweroverlay.ui.ViewerAlignmentMath
 import com.quyetgd.keyvieweroverlay.ui.suppressCrossOrientationTransition
 import com.quyetgd.keyvieweroverlay.uwu.UwUKeyViewerView
 import com.quyetgd.keyvieweroverlay.uwu.UwuKeyMapper
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -68,11 +69,18 @@ class KeyViewerConfigActivity : AppCompatActivity() {
     private lateinit var groupOriginalSettings: View
     private lateinit var cardCharLine: MaterialCardView
     private lateinit var cardCharCat: MaterialCardView
+    private lateinit var cardCharYoon: MaterialCardView
+    private lateinit var cardCharDelebi: MaterialCardView
     private lateinit var tvCharLine: TextView
     private lateinit var tvCharCat: TextView
+    private lateinit var tvCharYoon: TextView
+    private lateinit var tvCharDelebi: TextView
     private lateinit var tvUwuPosXLabel: TextView
     private lateinit var tvUwuPosYLabel: TextView
     private lateinit var tvUwuScaleLabel: TextView
+    private lateinit var nervousBpmContainer: View
+    private lateinit var tvUwuNervousBpmLabel: TextView
+    private lateinit var seekUwuNervousBpm: Slider
     private lateinit var seekUwuPosX: Slider
     private lateinit var seekUwuPosY: Slider
     private lateinit var seekUwuScale: Slider
@@ -178,10 +186,12 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         )
 
         val loadedUwu = KeyViewerPreferences.readUwuSettings(prefs)
-        workingUwuSettings = loadedUwu.copy(
-            x = loadedUwu.x.coerceIn(0f, screenWidthPx),
-            y = loadedUwu.y.coerceIn(0f, screenHeightPx)
-        )
+        workingUwuSettings = loadedUwu.withUpdatedActiveConfig {
+            it.copy(
+                x = it.x.coerceIn(0f, screenWidthPx),
+                y = it.y.coerceIn(0f, screenHeightPx)
+            )
+        }
 
         initViews()
         loadSavedBackgroundAsync()
@@ -226,11 +236,18 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         groupOriginalSettings = findViewById(R.id.groupOriginalSettings)
         cardCharLine = findViewById(R.id.cardCharLine)
         cardCharCat = findViewById(R.id.cardCharCat)
+        cardCharYoon = findViewById(R.id.cardCharYoon)
+        cardCharDelebi = findViewById(R.id.cardCharDelebi)
         tvCharLine = findViewById(R.id.tvCharLine)
         tvCharCat = findViewById(R.id.tvCharCat)
+        tvCharYoon = findViewById(R.id.tvCharYoon)
+        tvCharDelebi = findViewById(R.id.tvCharDelebi)
         tvUwuPosXLabel = findViewById(R.id.tvUwuPosXLabel)
         tvUwuPosYLabel = findViewById(R.id.tvUwuPosYLabel)
         tvUwuScaleLabel = findViewById(R.id.tvUwuScaleLabel)
+        nervousBpmContainer = findViewById(R.id.nervousBpmContainer)
+        tvUwuNervousBpmLabel = findViewById(R.id.tvUwuNervousBpmLabel)
+        seekUwuNervousBpm = findViewById(R.id.seekUwuNervousBpm)
         seekUwuPosX = findViewById(R.id.seekUwuPosX)
         seekUwuPosY = findViewById(R.id.seekUwuPosY)
         seekUwuScale = findViewById(R.id.seekUwuScale)
@@ -347,7 +364,9 @@ class KeyViewerConfigActivity : AppCompatActivity() {
 
         val clampedUwuX = workingUwuSettings.x.coerceIn(0f, maxW)
         val clampedUwuY = workingUwuSettings.y.coerceIn(0f, maxH)
-        workingUwuSettings = workingUwuSettings.copy(x = clampedUwuX, y = clampedUwuY)
+        workingUwuSettings = workingUwuSettings.withUpdatedActiveConfig {
+            it.copy(x = clampedUwuX, y = clampedUwuY)
+        }
         seekUwuPosX.value = clampedUwuX
         seekUwuPosY.value = clampedUwuY
 
@@ -414,9 +433,15 @@ class KeyViewerConfigActivity : AppCompatActivity() {
     }
 
     private fun styleCharacterCards() {
-        val isLine = workingUwuSettings.character == UwuCharacter.LINE
-        applyCharacterCardStyle(cardCharLine, tvCharLine, selected = isLine)
-        applyCharacterCardStyle(cardCharCat, tvCharCat, selected = !isLine)
+        val active = workingUwuSettings.character
+        listOf(
+            Triple(UwuCharacter.LINE, cardCharLine, tvCharLine),
+            Triple(UwuCharacter.CAT, cardCharCat, tvCharCat),
+            Triple(UwuCharacter.YOON, cardCharYoon, tvCharYoon),
+            Triple(UwuCharacter.DELEBI, cardCharDelebi, tvCharDelebi)
+        ).forEach { (char, card, label) ->
+            applyCharacterCardStyle(card, label, selected = active == char)
+        }
     }
 
     private fun applyCharacterCardStyle(card: MaterialCardView, label: TextView, selected: Boolean) {
@@ -429,10 +454,13 @@ class KeyViewerConfigActivity : AppCompatActivity() {
     private fun syncViewerModeVisibility() {
         val origOn = workingUwuSettings.originalEnabled
         val uwuOn = workingUwuSettings.uwuEnabled
+        val activeChar = workingUwuSettings.character
         viewerContainer.visibility = if (origOn) View.VISIBLE else View.GONE
         groupOriginalSettings.visibility = if (origOn) View.VISIBLE else View.GONE
         uwuPreview.visibility = if (uwuOn) View.VISIBLE else View.GONE
         cardUwuSection.visibility = if (uwuOn) View.VISIBLE else View.GONE
+        swUwuHideTable.visibility = if (activeChar.hasDesk) View.VISIBLE else View.GONE
+        nervousBpmContainer.visibility = if (activeChar == UwuCharacter.YOON) View.VISIBLE else View.GONE
         if (!uwuOn) {
             uwuPreview.releaseAll()
         }
@@ -461,6 +489,8 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         seekUwuPosX.value = workingUwuSettings.x.coerceIn(seekUwuPosX.valueFrom, seekUwuPosX.valueTo)
         seekUwuPosY.value = workingUwuSettings.y.coerceIn(seekUwuPosY.valueFrom, seekUwuPosY.valueTo)
         seekUwuScale.value = (workingUwuSettings.scale * 100f).coerceIn(seekUwuScale.valueFrom, seekUwuScale.valueTo)
+        seekUwuNervousBpm.value = workingUwuSettings.nervousBpm
+            .coerceIn(seekUwuNervousBpm.valueFrom, seekUwuNervousBpm.valueTo)
         swUwuFlipHorizontal.isChecked = workingUwuSettings.flipHorizontal
         swUwuHideTable.isChecked = workingUwuSettings.hideTable
 
@@ -508,6 +538,7 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         seekUwuPosX.setLabelFormatter { value -> value.toInt().toString() }
         seekUwuPosY.setLabelFormatter { value -> value.toInt().toString() }
         seekUwuScale.setLabelFormatter { value -> String.format(Locale.US, "%.2f", value / 100f) }
+        seekUwuNervousBpm.setLabelFormatter { value -> value.roundToInt().toString() }
         seekSpeed.setLabelFormatter { value -> String.format(Locale.US, "%.2f", value / 100f) }
         seekLimit.setLabelFormatter { value -> (value.toInt() + KeyViewerPreferences.MIN_TRAIL_LIMIT_DP).toString() }
         seekKeySpacing.setLabelFormatter { value -> value.toInt().toString() }
@@ -558,17 +589,21 @@ class KeyViewerConfigActivity : AppCompatActivity() {
 
         cardCharLine.setOnClickListener { selectUwuCharacter(UwuCharacter.LINE) }
         cardCharCat.setOnClickListener { selectUwuCharacter(UwuCharacter.CAT) }
+        cardCharYoon.setOnClickListener { selectUwuCharacter(UwuCharacter.YOON) }
+        cardCharDelebi.setOnClickListener { selectUwuCharacter(UwuCharacter.DELEBI) }
 
         seekUwuPosX.addOnChangeListener { _, value, fromUser ->
             if (!fromUser || suppressSliderCallbacks) return@addOnChangeListener
-            workingUwuSettings = workingUwuSettings.copy(x = value.coerceIn(0f, screenWidthPx))
+            val clamped = value.coerceIn(0f, screenWidthPx)
+            workingUwuSettings = workingUwuSettings.withUpdatedActiveConfig { it.copy(x = clamped) }
             applyUwuPreviewTransform()
             updateLabels()
         }
 
         seekUwuPosY.addOnChangeListener { _, value, fromUser ->
             if (!fromUser || suppressSliderCallbacks) return@addOnChangeListener
-            workingUwuSettings = workingUwuSettings.copy(y = value.coerceIn(0f, screenHeightPx))
+            val clamped = value.coerceIn(0f, screenHeightPx)
+            workingUwuSettings = workingUwuSettings.withUpdatedActiveConfig { it.copy(y = clamped) }
             applyUwuPreviewTransform()
             updateLabels()
         }
@@ -576,20 +611,31 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         seekUwuScale.addOnChangeListener { _, value, fromUser ->
             if (!fromUser || suppressSliderCallbacks) return@addOnChangeListener
             val scale = (value / 100f).coerceIn(KeyViewerPreferences.MIN_UWU_SCALE, KeyViewerPreferences.MAX_UWU_SCALE)
-            workingUwuSettings = workingUwuSettings.copy(scale = scale)
+            workingUwuSettings = workingUwuSettings.withUpdatedActiveConfig { it.copy(scale = scale) }
+            applyUwuPreviewTransform()
+            updateLabels()
+        }
+
+        seekUwuNervousBpm.addOnChangeListener { _, value, fromUser ->
+            if (!fromUser || suppressSliderCallbacks) return@addOnChangeListener
+            val bpm = value.roundToInt().toFloat().coerceIn(
+                KeyViewerPreferences.MIN_UWU_NERVOUS_BPM,
+                KeyViewerPreferences.MAX_UWU_NERVOUS_BPM
+            )
+            workingUwuSettings = workingUwuSettings.withUpdatedActiveConfig { it.copy(nervousBpm = bpm) }
             applyUwuPreviewTransform()
             updateLabels()
         }
 
         swUwuFlipHorizontal.setOnCheckedChangeListener { _, isChecked ->
             if (suppressSliderCallbacks) return@setOnCheckedChangeListener
-            workingUwuSettings = workingUwuSettings.copy(flipHorizontal = isChecked)
+            workingUwuSettings = workingUwuSettings.withUpdatedActiveConfig { it.copy(flipHorizontal = isChecked) }
             applyUwuPreviewTransform()
         }
 
         swUwuHideTable.setOnCheckedChangeListener { _, isChecked ->
             if (suppressSliderCallbacks) return@setOnCheckedChangeListener
-            workingUwuSettings = workingUwuSettings.copy(hideTable = isChecked)
+            workingUwuSettings = workingUwuSettings.withUpdatedActiveConfig { it.copy(hideTable = isChecked) }
             applyUwuPreviewTransform()
         }
 
@@ -601,16 +647,18 @@ class KeyViewerConfigActivity : AppCompatActivity() {
                 title = getString(R.string.uwu_bg_picker_title),
                 initialColor = pickerInitial
             ) { selectedColor ->
-                workingUwuSettings = workingUwuSettings.copy(backgroundColor = selectedColor)
+                workingUwuSettings = workingUwuSettings.withUpdatedActiveConfig {
+                    it.copy(backgroundColor = selectedColor)
+                }
                 updateUwuBgColorUi()
                 applyUwuPreviewTransform()
             }
         }
 
         btnClearUwuBgColor.setOnClickListener {
-            workingUwuSettings = workingUwuSettings.copy(
-                backgroundColor = KeyViewerPreferences.DEFAULT_UWU_BACKGROUND_COLOR
-            )
+            workingUwuSettings = workingUwuSettings.withUpdatedActiveConfig {
+                it.copy(backgroundColor = KeyViewerPreferences.DEFAULT_UWU_BACKGROUND_COLOR)
+            }
             updateUwuBgColorUi()
             applyUwuPreviewTransform()
         }
@@ -724,7 +772,7 @@ class KeyViewerConfigActivity : AppCompatActivity() {
     private fun selectUwuCharacter(character: UwuCharacter) {
         if (workingUwuSettings.character == character) return
         workingUwuSettings = workingUwuSettings.copy(character = character)
-        styleCharacterCards()
+        syncControlsFromSettings()
         applyUwuPreviewTransform()
     }
 
@@ -777,7 +825,9 @@ class KeyViewerConfigActivity : AppCompatActivity() {
                 (naturalW * workingUwuSettings.scale) to (naturalH * workingUwuSettings.scale)
             },
             onPositionChanged = { newX, newY ->
-                workingUwuSettings = workingUwuSettings.copy(x = newX, y = newY)
+                workingUwuSettings = workingUwuSettings.withUpdatedActiveConfig {
+                    it.copy(x = newX, y = newY)
+                }
                 applyUwuPreviewTransform()
                 suppressSliderCallbacks = true
                 seekUwuPosX.value = newX.coerceIn(seekUwuPosX.valueFrom, seekUwuPosX.valueTo)
@@ -792,7 +842,8 @@ class KeyViewerConfigActivity : AppCompatActivity() {
                     viewWidth = uwuPreview.naturalWidth.toFloat(),
                     viewHeight = uwuPreview.naturalHeight.toFloat(),
                     flipHorizontal = workingUwuSettings.flipHorizontal,
-                    viewport = uwuPreview.currentViewport()
+                    viewport = uwuPreview.currentViewport(),
+                    character = workingUwuSettings.character
                 )
                 if (key != -1) {
                     uwuPreview.pressRawKey(key)
@@ -1011,6 +1062,10 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         tvUwuPosXLabel.text = getString(R.string.pos_x_label, workingUwuSettings.x.toInt())
         tvUwuPosYLabel.text = getString(R.string.pos_y_label, workingUwuSettings.y.toInt())
         tvUwuScaleLabel.text = getString(R.string.scale_label, workingUwuSettings.scale)
+        tvUwuNervousBpmLabel.text = getString(
+            R.string.uwu_nervous_bpm_label,
+            workingUwuSettings.nervousBpm.roundToInt()
+        )
 
         tvPosXLabel.text = getString(R.string.pos_x_label, workingSettings.viewerX.toInt())
         tvPosYLabel.text = getString(R.string.pos_y_label, workingSettings.viewerY.toInt())

@@ -338,6 +338,96 @@
                                         </com.google.android.material.card.MaterialCardView>
                                     </LinearLayout>
 
+                                    <LinearLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginBottom="10dp"
+                                        android:orientation="horizontal"
+                                        android:weightSum="2">
+
+                                        <com.google.android.material.card.MaterialCardView
+                                            android:id="@+id/cardCharYoon"
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginEnd="4dp"
+                                            android:layout_weight="1"
+                                            android:clickable="true"
+                                            android:focusable="true"
+                                            android:foreground="?attr/selectableItemBackground"
+                                            app:cardBackgroundColor="#1A1A23"
+                                            app:cardCornerRadius="12dp"
+                                            app:cardElevation="0dp"
+                                            app:strokeColor="#3E3E50"
+                                            app:strokeWidth="1dp">
+
+                                            <LinearLayout
+                                                android:layout_width="match_parent"
+                                                android:layout_height="wrap_content"
+                                                android:gravity="center"
+                                                android:orientation="vertical"
+                                                android:paddingVertical="8dp">
+
+                                                <ImageView
+                                                    android:layout_width="44dp"
+                                                    android:layout_height="44dp"
+                                                    android:contentDescription="@string/uwu_character_yoon"
+                                                    android:scaleType="fitCenter"
+                                                    android:src="@drawable/uwu_yoon_idle" />
+
+                                                <TextView
+                                                    android:id="@+id/tvCharYoon"
+                                                    android:layout_width="wrap_content"
+                                                    android:layout_height="wrap_content"
+                                                    android:layout_marginTop="4dp"
+                                                    android:text="@string/uwu_character_yoon"
+                                                    android:textColor="#D1D5DB"
+                                                    android:textSize="12sp"
+                                                    android:textStyle="bold" />
+                                            </LinearLayout>
+                                        </com.google.android.material.card.MaterialCardView>
+
+                                        <com.google.android.material.card.MaterialCardView
+                                            android:id="@+id/cardCharDelebi"
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginStart="4dp"
+                                            android:layout_weight="1"
+                                            android:clickable="true"
+                                            android:focusable="true"
+                                            android:foreground="?attr/selectableItemBackground"
+                                            app:cardBackgroundColor="#1A1A23"
+                                            app:cardCornerRadius="12dp"
+                                            app:cardElevation="0dp"
+                                            app:strokeColor="#3E3E50"
+                                            app:strokeWidth="1dp">
+
+                                            <LinearLayout
+                                                android:layout_width="match_parent"
+                                                android:layout_height="wrap_content"
+                                                android:gravity="center"
+                                                android:orientation="vertical"
+                                                android:paddingVertical="8dp">
+
+                                                <ImageView
+                                                    android:layout_width="44dp"
+                                                    android:layout_height="44dp"
+                                                    android:contentDescription="@string/uwu_character_delebi"
+                                                    android:scaleType="fitCenter"
+                                                    android:src="@drawable/uwu_delebi_idle" />
+
+                                                <TextView
+                                                    android:id="@+id/tvCharDelebi"
+                                                    android:layout_width="wrap_content"
+                                                    android:layout_height="wrap_content"
+                                                    android:layout_marginTop="4dp"
+                                                    android:text="@string/uwu_character_delebi"
+                                                    android:textColor="#D1D5DB"
+                                                    android:textSize="12sp"
+                                                    android:textStyle="bold" />
+                                            </LinearLayout>
+                                        </com.google.android.material.card.MaterialCardView>
+                                    </LinearLayout>
+
                                     <TextView
                                         android:id="@+id/tvUwuPosXLabel"
                                         android:layout_width="wrap_content"
@@ -403,6 +493,31 @@
                                         android:text="@string/uwu_hide_table"
                                         android:textColor="#FFFFFF"
                                         android:textSize="13sp" />
+
+                                    <LinearLayout
+                                        android:id="@+id/nervousBpmContainer"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="6dp"
+                                        android:orientation="vertical"
+                                        android:visibility="gone">
+
+                                        <TextView
+                                            android:id="@+id/tvUwuNervousBpmLabel"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="@string/uwu_nervous_bpm_label"
+                                            android:textColor="#E5E7EB"
+                                            android:textSize="12sp" />
+
+                                        <com.google.android.material.slider.Slider
+                                            android:id="@+id/seekUwuNervousBpm"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:value="300"
+                                            android:valueFrom="1"
+                                            android:valueTo="1000" />
+                                    </LinearLayout>
 
                                     <TextView
                                         android:layout_width="wrap_content"

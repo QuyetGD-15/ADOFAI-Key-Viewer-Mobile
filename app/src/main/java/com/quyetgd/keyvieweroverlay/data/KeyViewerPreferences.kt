@@ -53,6 +53,7 @@ object KeyViewerPreferences {
     const val KEY_UWU_FLIP_HORIZONTAL = "uwu_flip_horizontal"
     const val KEY_UWU_HIDE_TABLE = "uwu_hide_table"
     const val KEY_UWU_BACKGROUND_COLOR = "uwu_background_color"
+    const val KEY_UWU_NERVOUS_BPM = "uwu_nervous_bpm"
 
     const val DEFAULT_UWU_X = 0f
     const val DEFAULT_UWU_Y = 0f
@@ -61,6 +62,9 @@ object KeyViewerPreferences {
     const val MAX_UWU_SCALE = 2.00f
     const val DEFAULT_UWU_HIDE_TABLE = true
     const val DEFAULT_UWU_BACKGROUND_COLOR = 0x00000000
+    const val DEFAULT_UWU_NERVOUS_BPM = 300f
+    const val MIN_UWU_NERVOUS_BPM = 1f
+    const val MAX_UWU_NERVOUS_BPM = 1000f
 
     const val DEFAULT_KEY_MODE = 6
     const val DEFAULT_VIEWER_X = 0f
@@ -190,21 +194,71 @@ object KeyViewerPreferences {
     fun resolveViewerEnabledPair(originalEnabled: Boolean, uwuEnabled: Boolean): Pair<Boolean, Boolean> =
         if (!originalEnabled && !uwuEnabled) true to false else originalEnabled to uwuEnabled
 
+    private fun charPrefKey(character: UwuCharacter, suffix: String): String =
+        "uwu_${character.prefValue}_$suffix"
+
+    private fun readCharacterConfig(
+        pref: SharedPreferences,
+        character: UwuCharacter,
+        allowLegacyFallback: Boolean
+    ): UwuCharacterConfig {
+        val xKey = charPrefKey(character, "x")
+        val usePerChar = pref.contains(xKey)
+        if (!usePerChar && (!allowLegacyFallback || !pref.contains(KEY_UWU_X))) {
+            return UwuCharacterConfig()
+        }
+        val keyX = if (usePerChar) xKey else KEY_UWU_X
+        val keyY = if (usePerChar) charPrefKey(character, "y") else KEY_UWU_Y
+        val keyScale = if (usePerChar) charPrefKey(character, "scale") else KEY_UWU_SCALE
+        val keyFlip = if (usePerChar) charPrefKey(character, "flip_horizontal") else KEY_UWU_FLIP_HORIZONTAL
+        val keyHideTable = if (usePerChar) charPrefKey(character, "hide_table") else KEY_UWU_HIDE_TABLE
+        val keyBgColor = if (usePerChar) charPrefKey(character, "background_color") else KEY_UWU_BACKGROUND_COLOR
+        val keyNervous = if (usePerChar) charPrefKey(character, "nervous_bpm") else KEY_UWU_NERVOUS_BPM
+
+        return UwuCharacterConfig(
+            x = getFloatCompat(pref, keyX, DEFAULT_UWU_X).coerceAtLeast(0f),
+            y = getFloatCompat(pref, keyY, DEFAULT_UWU_Y).coerceAtLeast(0f),
+            scale = getFloatCompat(pref, keyScale, DEFAULT_UWU_SCALE).coerceIn(MIN_UWU_SCALE, MAX_UWU_SCALE),
+            flipHorizontal = pref.getBoolean(keyFlip, false),
+            hideTable = if (character.hasDesk) pref.getBoolean(keyHideTable, DEFAULT_UWU_HIDE_TABLE) else true,
+            backgroundColor = pref.getInt(keyBgColor, DEFAULT_UWU_BACKGROUND_COLOR),
+            nervousBpm = getFloatCompat(pref, keyNervous, DEFAULT_UWU_NERVOUS_BPM)
+                .coerceIn(MIN_UWU_NERVOUS_BPM, MAX_UWU_NERVOUS_BPM)
+        )
+    }
+
+    private fun writeCharacterConfig(
+        editor: SharedPreferences.Editor,
+        character: UwuCharacter,
+        config: UwuCharacterConfig
+    ) {
+        editor.putFloat(charPrefKey(character, "x"), config.x.coerceAtLeast(0f))
+            .putFloat(charPrefKey(character, "y"), config.y.coerceAtLeast(0f))
+            .putFloat(charPrefKey(character, "scale"), config.scale.coerceIn(MIN_UWU_SCALE, MAX_UWU_SCALE))
+            .putBoolean(charPrefKey(character, "flip_horizontal"), config.flipHorizontal)
+            .putBoolean(charPrefKey(character, "hide_table"), if (character.hasDesk) config.hideTable else true)
+            .putInt(charPrefKey(character, "background_color"), config.backgroundColor)
+            .putFloat(
+                charPrefKey(character, "nervous_bpm"),
+                config.nervousBpm.coerceIn(MIN_UWU_NERVOUS_BPM, MAX_UWU_NERVOUS_BPM)
+            )
+    }
+
     fun readUwuSettings(pref: SharedPreferences): UwuViewerSettings {
         val (orig, uwu) = resolveViewerEnabledPair(
             pref.getBoolean(KEY_ORIGINAL_VIEWER_ENABLED, true),
             pref.getBoolean(KEY_UWU_VIEWER_ENABLED, false)
         )
+        val activeChar = UwuCharacter.fromPref(pref.getString(KEY_UWU_CHARACTER, UwuCharacter.LINE.prefValue))
+        val configs = LinkedHashMap<UwuCharacter, UwuCharacterConfig>(UwuCharacter.entries.size)
+        for (ch in UwuCharacter.entries) {
+            configs[ch] = readCharacterConfig(pref, ch, allowLegacyFallback = ch == activeChar)
+        }
         return UwuViewerSettings(
             originalEnabled = orig,
             uwuEnabled = uwu,
-            character = UwuCharacter.fromPref(pref.getString(KEY_UWU_CHARACTER, UwuCharacter.LINE.prefValue)),
-            x = getFloatCompat(pref, KEY_UWU_X, DEFAULT_UWU_X).coerceAtLeast(0f),
-            y = getFloatCompat(pref, KEY_UWU_Y, DEFAULT_UWU_Y).coerceAtLeast(0f),
-            scale = getFloatCompat(pref, KEY_UWU_SCALE, DEFAULT_UWU_SCALE).coerceIn(MIN_UWU_SCALE, MAX_UWU_SCALE),
-            flipHorizontal = pref.getBoolean(KEY_UWU_FLIP_HORIZONTAL, false),
-            hideTable = pref.getBoolean(KEY_UWU_HIDE_TABLE, DEFAULT_UWU_HIDE_TABLE),
-            backgroundColor = pref.getInt(KEY_UWU_BACKGROUND_COLOR, DEFAULT_UWU_BACKGROUND_COLOR)
+            character = activeChar,
+            characterConfigs = configs
         )
     }
 
@@ -213,12 +267,21 @@ object KeyViewerPreferences {
         editor.putBoolean(KEY_ORIGINAL_VIEWER_ENABLED, orig)
             .putBoolean(KEY_UWU_VIEWER_ENABLED, uwu)
             .putString(KEY_UWU_CHARACTER, settings.character.prefValue)
-            .putFloat(KEY_UWU_X, settings.x.coerceAtLeast(0f))
-            .putFloat(KEY_UWU_Y, settings.y.coerceAtLeast(0f))
-            .putFloat(KEY_UWU_SCALE, settings.scale.coerceIn(MIN_UWU_SCALE, MAX_UWU_SCALE))
-            .putBoolean(KEY_UWU_FLIP_HORIZONTAL, settings.flipHorizontal)
-            .putBoolean(KEY_UWU_HIDE_TABLE, settings.hideTable)
-            .putInt(KEY_UWU_BACKGROUND_COLOR, settings.backgroundColor)
+
+        for (ch in UwuCharacter.entries) {
+            writeCharacterConfig(editor, ch, settings.configFor(ch))
+        }
+        val active = settings.activeConfig
+        editor.putFloat(KEY_UWU_X, active.x.coerceAtLeast(0f))
+            .putFloat(KEY_UWU_Y, active.y.coerceAtLeast(0f))
+            .putFloat(KEY_UWU_SCALE, active.scale.coerceIn(MIN_UWU_SCALE, MAX_UWU_SCALE))
+            .putBoolean(KEY_UWU_FLIP_HORIZONTAL, active.flipHorizontal)
+            .putBoolean(KEY_UWU_HIDE_TABLE, if (settings.character.hasDesk) active.hideTable else true)
+            .putInt(KEY_UWU_BACKGROUND_COLOR, active.backgroundColor)
+            .putFloat(
+                KEY_UWU_NERVOUS_BPM,
+                active.nervousBpm.coerceIn(MIN_UWU_NERVOUS_BPM, MAX_UWU_NERVOUS_BPM)
+            )
     }
 
     fun ensureDefaultsInitialized(context: Context) {
@@ -368,9 +431,15 @@ data class KeyViewerSettings(
     )
 }
 
-enum class UwuCharacter(val prefValue: String) {
-    LINE("line"),
-    CAT("cat");
+enum class UwuCharacter(
+    val prefValue: String,
+    val keyCount: Int,
+    val hasDesk: Boolean
+) {
+    LINE("line", 16, true),
+    CAT("cat", 16, true),
+    YOON("yoon", 16, true),
+    DELEBI("delebi", 10, false);
 
     companion object {
         fun fromPref(value: String?): UwuCharacter =
@@ -378,14 +447,52 @@ enum class UwuCharacter(val prefValue: String) {
     }
 }
 
-data class UwuViewerSettings(
-    val originalEnabled: Boolean = true,
-    val uwuEnabled: Boolean = false,
-    val character: UwuCharacter = UwuCharacter.LINE,
+data class UwuCharacterConfig(
     val x: Float = KeyViewerPreferences.DEFAULT_UWU_X,
     val y: Float = KeyViewerPreferences.DEFAULT_UWU_Y,
     val scale: Float = KeyViewerPreferences.DEFAULT_UWU_SCALE,
     val flipHorizontal: Boolean = false,
     val hideTable: Boolean = KeyViewerPreferences.DEFAULT_UWU_HIDE_TABLE,
-    val backgroundColor: Int = KeyViewerPreferences.DEFAULT_UWU_BACKGROUND_COLOR
+    val backgroundColor: Int = KeyViewerPreferences.DEFAULT_UWU_BACKGROUND_COLOR,
+    val nervousBpm: Float = KeyViewerPreferences.DEFAULT_UWU_NERVOUS_BPM
 )
+
+data class UwuViewerSettings(
+    val originalEnabled: Boolean = true,
+    val uwuEnabled: Boolean = false,
+    val character: UwuCharacter = UwuCharacter.LINE,
+    val characterConfigs: Map<UwuCharacter, UwuCharacterConfig> = defaultCharacterConfigs()
+) {
+    val activeConfig: UwuCharacterConfig
+        get() = characterConfigs[character] ?: UwuCharacterConfig()
+
+    val x: Float get() = activeConfig.x
+    val y: Float get() = activeConfig.y
+    val scale: Float get() = activeConfig.scale
+    val flipHorizontal: Boolean get() = activeConfig.flipHorizontal
+    val hideTable: Boolean get() = if (character.hasDesk) activeConfig.hideTable else true
+    val backgroundColor: Int get() = activeConfig.backgroundColor
+    val nervousBpm: Float get() = activeConfig.nervousBpm
+
+    fun configFor(target: UwuCharacter): UwuCharacterConfig =
+        characterConfigs[target] ?: UwuCharacterConfig()
+
+    fun withUpdatedActiveConfig(transform: (UwuCharacterConfig) -> UwuCharacterConfig): UwuViewerSettings {
+        val updated = LinkedHashMap<UwuCharacter, UwuCharacterConfig>(UwuCharacter.entries.size).apply {
+            for (ch in UwuCharacter.entries) {
+                put(ch, characterConfigs[ch] ?: UwuCharacterConfig())
+            }
+            put(character, transform(activeConfig))
+        }
+        return copy(characterConfigs = updated)
+    }
+
+    companion object {
+        fun defaultCharacterConfigs(): Map<UwuCharacter, UwuCharacterConfig> =
+            LinkedHashMap<UwuCharacter, UwuCharacterConfig>(UwuCharacter.entries.size).apply {
+                for (ch in UwuCharacter.entries) {
+                    put(ch, UwuCharacterConfig())
+                }
+            }
+    }
+}

@@ -314,5 +314,8 @@
     <string name="uwu_bg_transparent">Transparent</string>
     <string name="uwu_bg_clear">Clear</string>
     <string name="uwu_bg_picker_title">UwU Background Color</string>
+    <string name="uwu_character_yoon">Yoon</string>
+    <string name="uwu_character_delebi">Delebi</string>
+    <string name="uwu_nervous_bpm_label">Nervous BPM threshold: %d</string>
     <string name="uwu_drag_hint">Drag UwU to position, or tap piano keys to test</string>
 </resources>

@@ -314,5 +314,8 @@
     <string name="uwu_bg_transparent">透明</string>
     <string name="uwu_bg_clear">清除</string>
     <string name="uwu_bg_picker_title">UwU 背景颜色</string>
+    <string name="uwu_character_yoon">Yoon</string>
+    <string name="uwu_character_delebi">Delebi</string>
+    <string name="uwu_nervous_bpm_label">紧张 BPM 阈值: %d</string>
     <string name="uwu_drag_hint">拖动 UwU 调整位置，或点击琴键测试效果</string>
 </resources>

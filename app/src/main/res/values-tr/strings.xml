@@ -314,5 +314,8 @@
     <string name="uwu_bg_transparent">Şeffaf</string>
     <string name="uwu_bg_clear">Temizle</string>
     <string name="uwu_bg_picker_title">UwU Arka Plan Rengi</string>
+    <string name="uwu_character_yoon">Yoon</string>
+    <string name="uwu_character_delebi">Delebi</string>
+    <string name="uwu_nervous_bpm_label">Gerginlik BPM eşiği: %d</string>
     <string name="uwu_drag_hint">Konumlandırmak için UwU\'yu sürükleyin veya tuşlara dokunun</string>
 </resources>
