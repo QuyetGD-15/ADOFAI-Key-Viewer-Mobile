@@ -1,60 +1,63 @@
 package com.quyetgd.keyvieweroverlay
 
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
-import android.util.TypedValue
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.*
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import android.widget.ViewFlipper
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.os.LocaleListCompat
-import androidx.lifecycle.lifecycleScope
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import rikka.shizuku.Shizuku
+import com.quyetgd.keyvieweroverlay.data.HitboxRepository
+import com.quyetgd.keyvieweroverlay.data.KeyViewerPreferences
+import com.quyetgd.keyvieweroverlay.data.SupportedLanguages
+import com.quyetgd.keyvieweroverlay.ui.KeyMappingDialog
 
 class SetupActivity : AppCompatActivity() {
 
+    private val prefs by lazy { KeyViewerPreferences.prefs(this) }
+
     private val touchSetup by lazy {
-        TouchAccessibilitySetup(this, { selectedInputSource == "touch" && currentStep == 2 }, { updateUIForStep() })
+        TouchAccessibilitySetup(
+            activity = this,
+            isTouch = { selectedInputSource == KeyViewerPreferences.INPUT_TOUCH && currentStep == 2 },
+            refresh = { updateUIForStep() }
+        )
     }
 
     private val permissionHandler = Handler(Looper.getMainLooper())
     private val permissionRefresh = object : Runnable {
         override fun run() {
             if (currentStep == 2) updateUIForStep()
-            permissionHandler.postDelayed(this, 500)
+            permissionHandler.postDelayed(this, 500L)
         }
     }
 
     private lateinit var setupFlipper: ViewFlipper
     private lateinit var btnBack: MaterialButton
     private lateinit var btnNext: MaterialButton
+    private lateinit var cardStepTouch: MaterialCardView
+    private lateinit var cardStepKeyboard: MaterialCardView
     private var currentStep = 0
 
     private var selectedLanguage: String? = null
     private var selectedInputSource: String? = null
-    private var selectedKeyMode: Int = 6
+    private var selectedKeyMode: Int = KeyViewerPreferences.DEFAULT_KEY_MODE
+    private var suppressModeToggle = false
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -69,9 +72,12 @@ class SetupActivity : AppCompatActivity() {
         currentStep = savedInstanceState.getInt("SAVED_STEP", 0)
         selectedLanguage = savedInstanceState.getString("SAVED_LANG")
         selectedInputSource = savedInstanceState.getString("SAVED_SOURCE")
-        selectedKeyMode = savedInstanceState.getInt("SAVED_MODE", 6)
-        
+        selectedKeyMode = savedInstanceState.getInt("SAVED_MODE", KeyViewerPreferences.DEFAULT_KEY_MODE)
+
         setupFlipper.displayedChild = currentStep
+        refreshLanguageSelection()
+        refreshInputSourceSelection()
+        syncKeyModeButtons()
         updateUIForStep()
     }
 
@@ -81,14 +87,9 @@ class SetupActivity : AppCompatActivity() {
         setContentView(R.layout.activity_setup)
 
         val bottomContainer = findViewById<View>(R.id.bottomButtonContainer)
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(bottomContainer) { view, windowInsets ->
-            val insets = windowInsets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            
-            // Giữ nguyên padding trái, trên, phải. Chỉ cộng thêm chiều cao của Navigation Bar vào padding dưới.
-            // Cộng thêm khoảng 16dp (chuyển đổi sang px) để có khoảng trống "thở" cho nút.
-            val density = view.resources.displayMetrics.density
-            val extraPaddingPx = (16 * density).toInt()
-            
+        ViewCompat.setOnApplyWindowInsetsListener(bottomContainer) { view, windowInsets ->
+            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val extraPaddingPx = dpToPx(16)
             view.setPadding(
                 view.paddingLeft,
                 view.paddingTop,
@@ -101,20 +102,41 @@ class SetupActivity : AppCompatActivity() {
         setupFlipper = findViewById(R.id.setupFlipper)
         btnBack = findViewById(R.id.btnSetupBack)
         btnNext = findViewById(R.id.btnSetupNext)
+        cardStepTouch = findViewById(R.id.cardStepTouch)
+        cardStepKeyboard = findViewById(R.id.cardStepKeyboard)
 
         setupStepListeners()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (currentStep > 0) {
+                    navigateBackStep()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
+
         if (savedInstanceState != null) {
             selectedLanguage = savedInstanceState.getString("SAVED_LANG")
+            selectedInputSource = savedInstanceState.getString("SAVED_SOURCE")
+            selectedKeyMode = savedInstanceState.getInt("SAVED_MODE", KeyViewerPreferences.DEFAULT_KEY_MODE)
             refreshLanguageSelection()
+            refreshInputSourceSelection()
+            syncKeyModeButtons()
         }
         updateUIForStep()
     }
 
     private fun setupStepListeners() {
-        // Step 1: Language — use a compact, consistent selection list with a clear selected state.
+        // Step 1: Language
         val languageOptions = findViewById<LinearLayout>(R.id.languageOptions)
         SupportedLanguages.all.forEach { language ->
-            val button = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            val button = MaterialButton(
+                this,
+                null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle
+            ).apply {
                 tag = language.tag
                 text = language.label
                 isAllCaps = false
@@ -128,65 +150,76 @@ class SetupActivity : AppCompatActivity() {
                 setOnClickListener {
                     selectedLanguage = language.tag
                     refreshLanguageSelection()
-                    updateLanguage(language.tag)
+                    SupportedLanguages.apply(this@SetupActivity, language.tag)
                     moveToNextStep()
                 }
             }
-            languageOptions.addView(button, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(56)
-            ).apply { bottomMargin = dpToPx(8) })
+            languageOptions.addView(
+                button,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(56)).apply {
+                    bottomMargin = dpToPx(8)
+                }
+            )
         }
         refreshLanguageSelection()
 
         // Step 2: Input Source
-        findViewById<MaterialCardView>(R.id.cardStepTouch).setOnClickListener {
-            selectedInputSource = "touch"
+        cardStepTouch.setOnClickListener {
+            selectedInputSource = KeyViewerPreferences.INPUT_TOUCH
+            prefs.edit().putString(KeyViewerPreferences.KEY_INPUT_SOURCE, KeyViewerPreferences.INPUT_TOUCH).apply()
+            refreshInputSourceSelection()
             moveToNextStep()
         }
-        findViewById<MaterialCardView>(R.id.cardStepKeyboard).setOnClickListener {
-            selectedInputSource = "keyboard"
+        cardStepKeyboard.setOnClickListener {
+            selectedInputSource = KeyViewerPreferences.INPUT_KEYBOARD
+            prefs.edit().putString(KeyViewerPreferences.KEY_INPUT_SOURCE, KeyViewerPreferences.INPUT_KEYBOARD).apply()
+            refreshInputSourceSelection()
             moveToNextStep()
         }
+        refreshInputSourceSelection()
 
-        // Step 3: Permission
+        // Step 3: Permissions
         findViewById<Button>(R.id.btnTouchInfo).setOnClickListener { touchSetup.showDetails(true) }
         findViewById<Button>(R.id.btnAccessibilityInfo).setOnClickListener { touchSetup.showDetails(false) }
         findViewById<Button>(R.id.btnCheck).setOnClickListener { touchSetup.request() }
+        findViewById<Button>(R.id.btnAccessibility).setOnClickListener { TouchAccessibilitySetup.openSettings(this) }
 
         // Step 4: Key Mode
         val toggleRow1 = findViewById<MaterialButtonToggleGroup>(R.id.toggleStepKeyModeRow1)
         val toggleRow2 = findViewById<MaterialButtonToggleGroup>(R.id.toggleStepKeyModeRow2)
 
         toggleRow1.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isChecked) {
-                toggleRow2.clearChecked() // Chọn hàng 1 thì bỏ tick hàng 2
-                selectedKeyMode = when (checkedId) {
-                    R.id.btnMode4 -> 4
-                    R.id.btnMode6 -> 6
-                    R.id.btnMode8 -> 8
-                    R.id.btnMode10 -> 10
-                    else -> selectedKeyMode
-                }
+            if (!isChecked || suppressModeToggle) return@addOnButtonCheckedListener
+            suppressModeToggle = true
+            toggleRow2.clearChecked()
+            suppressModeToggle = false
+            selectedKeyMode = when (checkedId) {
+                R.id.btnMode4 -> 4
+                R.id.btnMode6 -> 6
+                R.id.btnMode8 -> 8
+                R.id.btnMode10 -> 10
+                else -> selectedKeyMode
             }
         }
 
         toggleRow2.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isChecked) {
-                toggleRow1.clearChecked() // Chọn hàng 2 thì bỏ tick hàng 1
-                selectedKeyMode = when (checkedId) {
-                    R.id.btnMode12 -> 12
-                    R.id.btnMode16 -> 16
-                    else -> selectedKeyMode
-                }
+            if (!isChecked || suppressModeToggle) return@addOnButtonCheckedListener
+            suppressModeToggle = true
+            toggleRow1.clearChecked()
+            suppressModeToggle = false
+            selectedKeyMode = when (checkedId) {
+                R.id.btnMode12 -> 12
+                R.id.btnMode16 -> 16
+                else -> selectedKeyMode
             }
         }
 
-        // Step 5: Advanced Settings
+        // Step 5: Hitbox / Key Mapping
         findViewById<Button>(R.id.btnSetupDetails).setOnClickListener {
-            if (selectedInputSource == "touch") {
+            if (selectedInputSource == KeyViewerPreferences.INPUT_TOUCH) {
                 startActivity(Intent(this, HitboxConfigActivity::class.java))
             } else {
-                showKeyMappingDialog()
+                KeyMappingDialog.show(this, selectedKeyMode)
             }
         }
 
@@ -195,32 +228,23 @@ class SetupActivity : AppCompatActivity() {
             startActivity(Intent(this, KeyViewerConfigActivity::class.java))
         }
 
-        // Step 7: Final
+        // Step 7: App Selection
         findViewById<Button>(R.id.btnStepSelectApps).setOnClickListener { AutoAppsDialog.show(this) }
-
-        findViewById<Button>(R.id.btnAccessibility).setOnClickListener {
-            TouchAccessibilitySetup.openSettings(this)
-        }
-
-        findViewById<TextView>(R.id.tvStepSkipApps).setOnClickListener {
-            finishSetup()
-        }
+        findViewById<TextView>(R.id.tvStepSkipApps).setOnClickListener { finishSetup() }
 
         // Bottom Bar
-        btnBack.setOnClickListener {
-            if (currentStep > 0) {
-                touchSetup.cancel()
-                currentStep--
-                setupFlipper.setInAnimation(this, android.R.anim.slide_in_left)
-                setupFlipper.setOutAnimation(this, android.R.anim.slide_out_right)
-                setupFlipper.displayedChild = currentStep
-                updateUIForStep()
-            }
-        }
+        btnBack.setOnClickListener { navigateBackStep() }
+        btnNext.setOnClickListener { handleNextClick() }
+    }
 
-        btnNext.setOnClickListener {
-            handleNextClick()
-        }
+    private fun navigateBackStep() {
+        if (currentStep <= 0) return
+        touchSetup.cancel()
+        currentStep--
+        setupFlipper.setInAnimation(this, android.R.anim.slide_in_left)
+        setupFlipper.setOutAnimation(this, android.R.anim.slide_out_right)
+        setupFlipper.displayedChild = currentStep
+        updateUIForStep()
     }
 
     private fun handleNextClick() {
@@ -228,21 +252,21 @@ class SetupActivity : AppCompatActivity() {
             0 -> {
                 if (selectedLanguage == null) {
                     Toast.makeText(this, getString(R.string.setup_toast_select_lang), Toast.LENGTH_SHORT).show()
-                } else moveToNextStep()
+                } else {
+                    moveToNextStep()
+                }
             }
             1 -> {
                 if (selectedInputSource == null) {
                     Toast.makeText(this, getString(R.string.setup_toast_select_source), Toast.LENGTH_SHORT).show()
-                } else moveToNextStep()
-            }
-            2 -> { // Permissions
-                val hasOverlay = TouchRendererService.isReady(this)
-                val hasInputPerm = if (selectedInputSource == "touch") {
-                    TouchAccessibilitySetup.hasPermission()
                 } else {
-                    TouchRendererService.isReady(this)
+                    moveToNextStep()
                 }
-
+            }
+            2 -> {
+                val hasOverlay = TouchRendererService.isReady(this)
+                val hasInputPerm = selectedInputSource != KeyViewerPreferences.INPUT_TOUCH ||
+                    TouchAccessibilitySetup.hasPermission()
                 if (hasOverlay && hasInputPerm) {
                     moveToNextStep()
                 } else {
@@ -252,12 +276,14 @@ class SetupActivity : AppCompatActivity() {
                 }
             }
             3 -> {
-                val pref = getSharedPreferences("KeyViewerPrefs", Context.MODE_PRIVATE)
-                pref.edit().putInt("current_key_mode", selectedKeyMode).apply()
+                selectedKeyMode = KeyViewerPreferences.normalizeKeyMode(
+                    selectedKeyMode,
+                    selectedInputSource ?: KeyViewerPreferences.INPUT_TOUCH
+                )
+                prefs.edit().putInt(KeyViewerPreferences.KEY_MODE, selectedKeyMode).apply()
                 moveToNextStep()
             }
-            4 -> moveToNextStep()
-            5 -> moveToNextStep()
+            4, 5 -> moveToNextStep()
             6 -> finishSetup()
         }
     }
@@ -276,45 +302,69 @@ class SetupActivity : AppCompatActivity() {
 
     private fun updateUIForStep() {
         btnBack.visibility = if (currentStep == 0) View.INVISIBLE else View.VISIBLE
-        btnNext.text = if (currentStep == 6) getString(R.string.setup_btn_finish) else getString(R.string.setup_btn_next)
-
+        btnNext.text = getString(if (currentStep == 6) R.string.setup_btn_finish else R.string.setup_btn_next)
         btnNext.isEnabled = currentStep != 2 ||
-            (TouchRendererService.isReady(this) && (selectedInputSource != "touch" || TouchAccessibilitySetup.hasPermission()))
+            (TouchRendererService.isReady(this) &&
+                (selectedInputSource != KeyViewerPreferences.INPUT_TOUCH || TouchAccessibilitySetup.hasPermission()))
+
         when (currentStep) {
-            2 -> { // Step 3: independent prerequisites
-                touchSetup.updateCards()
-            }
-            3 -> { // Step 4: Key Mode
-                val toggleRow1 = findViewById<MaterialButtonToggleGroup>(R.id.toggleStepKeyModeRow1)
+            2 -> touchSetup.updateCards()
+            3 -> {
                 val toggleRow2 = findViewById<MaterialButtonToggleGroup>(R.id.toggleStepKeyModeRow2)
                 val tvExtendedLabel = findViewById<TextView>(R.id.tvExtendedModeLabel)
+                val isKeyboard = selectedInputSource == KeyViewerPreferences.INPUT_KEYBOARD
 
-                val isKeyboard = (selectedInputSource == "keyboard")
-
-                // Làm mờ hoặc Kích hoạt toàn bộ Hàng 2
                 for (i in 0 until toggleRow2.childCount) {
                     toggleRow2.getChildAt(i).isEnabled = isKeyboard
                 }
 
                 if (!isKeyboard) {
                     tvExtendedLabel.text = getString(R.string.setup_step4_extended_disabled)
-                    // BẢO VỆ: Nếu người dùng lỡ chọn 12/16 rồi nhấn Back quay lại chọn Touch, ta sẽ ép về 6K
                     if (selectedKeyMode > 10) {
-                        toggleRow1.check(R.id.btnMode6)
+                        selectedKeyMode = KeyViewerPreferences.DEFAULT_KEY_MODE
+                        syncKeyModeButtons()
                     }
                 } else {
                     tvExtendedLabel.text = getString(R.string.setup_step4_extended_enabled)
                 }
             }
-            4 -> { // Step 5: Advanced Settings
+            4 -> {
                 val btnDetails = findViewById<Button>(R.id.btnSetupDetails)
-                if (selectedInputSource == "touch") {
-                    btnDetails.text = getString(R.string.setup_step5_btn_hitbox)
-                } else {
-                    btnDetails.text = getString(R.string.setup_step5_btn_mapping)
-                }
+                btnDetails.setText(
+                    if (selectedInputSource == KeyViewerPreferences.INPUT_TOUCH) R.string.setup_step5_btn_hitbox
+                    else R.string.setup_step5_btn_mapping
+                )
             }
         }
+    }
+
+    private fun syncKeyModeButtons() {
+        val toggleRow1 = findViewById<MaterialButtonToggleGroup>(R.id.toggleStepKeyModeRow1)
+        val toggleRow2 = findViewById<MaterialButtonToggleGroup>(R.id.toggleStepKeyModeRow2)
+        suppressModeToggle = true
+        toggleRow1.clearChecked()
+        toggleRow2.clearChecked()
+        when (selectedKeyMode) {
+            4 -> toggleRow1.check(R.id.btnMode4)
+            6 -> toggleRow1.check(R.id.btnMode6)
+            8 -> toggleRow1.check(R.id.btnMode8)
+            10 -> toggleRow1.check(R.id.btnMode10)
+            12 -> toggleRow2.check(R.id.btnMode12)
+            16 -> toggleRow2.check(R.id.btnMode16)
+            else -> toggleRow1.check(R.id.btnMode6)
+        }
+        suppressModeToggle = false
+    }
+
+    private fun refreshInputSourceSelection() {
+        val activeColor = Color.parseColor("#A78BFA")
+        val inactiveColor = Color.parseColor("#33FFFFFF")
+        val touchSelected = selectedInputSource == KeyViewerPreferences.INPUT_TOUCH
+        val keyboardSelected = selectedInputSource == KeyViewerPreferences.INPUT_KEYBOARD
+        cardStepTouch.strokeColor = if (touchSelected) activeColor else inactiveColor
+        cardStepTouch.strokeWidth = dpToPx(if (touchSelected) 2 else 1)
+        cardStepKeyboard.strokeColor = if (keyboardSelected) activeColor else inactiveColor
+        cardStepKeyboard.strokeWidth = dpToPx(if (keyboardSelected) 2 else 1)
     }
 
     private fun refreshLanguageSelection() {
@@ -337,120 +387,25 @@ class SetupActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateLanguage(lang: String) {
-        SupportedLanguages.apply(this, lang)
-    }
-
     private fun finishSetup() {
-        val pref = getSharedPreferences("KeyViewerPrefs", Context.MODE_PRIVATE)
-        pref.edit().apply {
-            putString("input_source", selectedInputSource)
-            putBoolean("is_first_setup_done", true)
-        }.apply()
+        val source = selectedInputSource ?: KeyViewerPreferences.INPUT_TOUCH
+        val mode = KeyViewerPreferences.normalizeKeyMode(selectedKeyMode, source)
+        prefs.edit()
+            .putString(KeyViewerPreferences.KEY_INPUT_SOURCE, source)
+            .putInt(KeyViewerPreferences.KEY_MODE, mode)
+            .putBoolean(KeyViewerPreferences.KEY_FIRST_SETUP_DONE, true)
+            .apply()
+
+        KeyViewerPreferences.ensureDefaultsInitialized(this)
+        val realMetrics = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getRealMetrics(realMetrics)
+        val w = maxOf(realMetrics.widthPixels, realMetrics.heightPixels).toFloat()
+        val h = minOf(realMetrics.widthPixels, realMetrics.heightPixels).toFloat()
+        HitboxRepository.loadOrInitHitboxes(HitboxRepository.prefs(this), mode, w, h)
+
         startActivity(Intent(this, MainActivity::class.java))
         finish()
-    }
-
-
-    private fun showKeyMappingDialog() {
-        val pref = getSharedPreferences("KeyViewerPrefs", Context.MODE_PRIVATE)
-        val keyMode = selectedKeyMode
-        var waitingIndex = -1
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dpToPx(24), dpToPx(24), dpToPx(24), dpToPx(24))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dpToPx(24).toFloat()
-                setColor(Color.parseColor("#1E1E1E"))
-            }
-        }
-
-        val tvTitle = TextView(this).apply {
-            text = getString(R.string.mapping_dialog_title)
-            setTextColor(Color.WHITE)
-            textSize = 20f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dpToPx(16) }
-        }
-        root.addView(tvTitle)
-
-        // ================== THÊM SCROLLVIEW ĐỂ CUỘN DANH SÁCH ==================
-        val scrollView = ScrollView(this).apply {
-            // Trọng số 1f (weight = 1f) giúp ScrollView tự động co giãn
-            // lấp đầy khoảng trống giữa Tiêu đề và nút "XONG", không bị tràn ra ngoài màn hình
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-            isScrollbarFadingEnabled = false // Giữ thanh cuộn luôn hiện để dễ nhìn
-            scrollBarStyle = View.SCROLLBARS_OUTSIDE_OVERLAY
-        }
-
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-
-        // Nhét container chứa danh sách vào trong ScrollView
-        scrollView.addView(container)
-        root.addView(scrollView)
-        // =======================================================================
-
-        val rowViews = mutableListOf<Pair<TextView, TextView>>()
-        for (i in 0 until keyMode) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dpToPx(16), dpToPx(12), dpToPx(16), dpToPx(12))
-                isClickable = true
-                isFocusable = true
-                val outValue = TypedValue()
-                theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)
-                setBackgroundResource(outValue.resourceId)
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = dpToPx(12).toFloat()
-                    setColor(Color.parseColor("#2A2A2A"))
-                }
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = dpToPx(8) }
-            }
-            val tvLabel = TextView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                text = getString(R.string.mapping_row_key, i + 1); setTextColor(Color.WHITE); textSize = 16f; setTypeface(null, android.graphics.Typeface.BOLD)
-            }
-            val savedKeyName = pref.getString("key_name_${keyMode}_$i", getString(R.string.mapping_status_none))
-            val tvKey = TextView(this).apply {
-                text = savedKeyName; setTextColor(if (savedKeyName == getString(R.string.mapping_status_none)) Color.GRAY else Color.parseColor("#A78BFA")); textSize = 14f
-            }
-            row.addView(tvLabel); row.addView(tvKey); container.addView(row)
-            rowViews.add(tvLabel to tvKey)
-            row.setOnClickListener {
-                waitingIndex = i
-                rowViews.forEachIndexed { idx, p -> 
-                    val kn = pref.getString("key_name_${keyMode}_$idx", getString(R.string.mapping_status_none))
-                    p.second.text = if (idx == i) getString(R.string.mapping_status_waiting) else kn
-                }
-            }
-        }
-
-        val btnDone = TextView(this).apply {
-            text = getString(R.string.mapping_btn_done); setTextColor(Color.parseColor("#A78BFA")); textSize = 16f; setTypeface(null, android.graphics.Typeface.BOLD)
-            gravity = Gravity.END; setPadding(dpToPx(16), dpToPx(8), dpToPx(16), dpToPx(8))
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END; topMargin = dpToPx(24) }
-        }
-        root.addView(btnDone)
-
-        val dialog = MaterialAlertDialogBuilder(this).setView(root).create()
-        btnDone.setOnClickListener { dialog.dismiss() }
-        dialog.setOnKeyListener { _, keyCode, event ->
-            if (waitingIndex != -1 && event.action == KeyEvent.ACTION_DOWN) {
-                if (keyCode == KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
-                val kn = KeyEvent.keyCodeToString(keyCode).replace("KEYCODE_", "")
-                pref.edit().putInt("key_code_${keyMode}_$waitingIndex", keyCode).putString("key_name_${keyMode}_$waitingIndex", kn).apply()
-                rowViews[waitingIndex].second.text = kn
-                waitingIndex = -1
-                true
-            } else false
-        }
-        dialog.show()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
     }
 
     private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).toInt()

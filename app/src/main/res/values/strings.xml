@@ -74,7 +74,7 @@
     <string name="section_key">1. KEY</string>
     <string name="pos_x_label">Vị trí X: %d</string>
     <string name="pos_y_label">Vị trí Y: %d</string>
-    <string name="scale_label">Độ lớn: %.1f</string>
+    <string name="scale_label">Độ lớn: %.2f</string>
     <string name="key_width_label">Chiều rộng phím: %d</string>
     <string name="key_height_label">Chiều cao phím: %d</string>
     <string name="spacing_label">Khoảng cách: %d</string>
@@ -110,7 +110,7 @@
     <string name="color_a">A</string>
     <string name="color_ok">Chọn</string>
     <string name="color_cancel">Hủy</string>
-    <string name="speed_label">Tốc độ: %.1f</string>
+    <string name="speed_label">Tốc độ: %.2f</string>
     <string name="limit_label">Giới hạn bay: %d</string>
     <string name="reset">Đặt lại</string>
     <string name="save_preset">Lưu</string>
@@ -236,7 +236,7 @@
     <string name="setup_step4_extended_disabled">Chế độ Mở rộng (Chỉ hỗ trợ Bàn phím)</string>
     <string name="toast_force_10k_touch">Cảm ứng không hỗ trợ %d phím, đã ép về 10 phím</string>
     <!-- Tùy chỉnh đổ bóng -->
-ffffffffdaad    <string name="pref_enable_shadow">Bóng Rain</string>
+    <string name="pref_enable_shadow">Bóng Rain</string>
     <string name="pref_performance_shadow">Đổ bóng tối ưu</string>
     <string name="pref_edge_fade_rain">Edge Fade Rain</string>
     <string name="pref_edge_fade_distance">Khoảng fade: %d px</string>
@@ -270,4 +270,14 @@ ffffffffdaad    <string name="pref_enable_shadow">Bóng Rain</string>
     <string name="counter_zero">0</string>
     <string name="key_mode_format">%d KEY</string>
     <string name="select_language">Chọn ngôn ngữ</string>
+    <string name="auto_apps_usage_step_title">①  Quyền Truy cập dữ liệu sử dụng</string>
+    <string name="auto_apps_usage_denied_title">①  Quyền chưa được cấp</string>
+    <string name="mapping_clear">Xóa</string>
+    <string name="mapping_duplicate_reassigned">Đã chuyển phím %1$s từ Phím %2$d</string>
+    <string name="theme_preset_empty">Preset tùy chỉnh này chưa có dữ liệu được lưu</string>
+    <string name="theme_summary_basic">Cơ bản · Nhấn để mở trình chỉnh sửa chủ đề</string>
+    <string name="theme_summary_advanced">Nâng cao (%1$d phím) · Nhấn để mở trình chỉnh sửa chủ đề</string>
+    <string name="update_up_to_date">Bạn đang dùng phiên bản mới nhất (%s)</string>
+    <string name="update_check_failed">Không thể kiểm tra cập nhật</string>
+    <string name="update_install_permission_required">Vui lòng cấp quyền cài đặt ứng dụng không rõ nguồn gốc để cập nhật</string>
 </resources>

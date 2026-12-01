@@ -1,34 +1,37 @@
 package com.quyetgd.keyvieweroverlay
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.os.Build
+import android.provider.Settings
+import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
-import android.view.KeyEvent
-import android.content.Intent
-import android.content.ComponentName
-import android.provider.Settings
+import com.quyetgd.keyvieweroverlay.data.KeyViewerPreferences
+import com.quyetgd.keyvieweroverlay.data.SupportedLanguages
 import java.lang.ref.WeakReference
-import android.content.Context
-import android.content.SharedPreferences
 
 class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedPreferenceChangeListener {
+
     companion object {
-        // Published only after Android connects the service and supplies its overlay token.
         private var connectedRef: WeakReference<TouchRendererService>? = null
         val connectedInstance: TouchRendererService? get() = connectedRef?.get()
 
         fun isEnabled(context: Context): Boolean {
             val component = ComponentName(context, TouchRendererService::class.java)
-            // Read enabled state separately from connection state: Android can take
-            // time to bind an enabled service (or reconnect it after process death).
             return try {
                 val enabled = Settings.Secure.getString(
-                    context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+                    context.contentResolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
                 ) ?: return false
                 Settings.Secure.getInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1 &&
                     enabled.split(':').any { ComponentName.unflattenFromString(it) == component }
@@ -43,7 +46,11 @@ class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedP
     private var keyViewerView: View? = null
     private var pointerCanvasView: View? = null
     private lateinit var windowManager: WindowManager
-    private val currentKeyMap = HashMap<Int, Int>()
+    private var currentKeyMap: Map<Int, Int> = emptyMap()
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(SupportedLanguages.wrapServiceContext(newBase))
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -52,29 +59,28 @@ class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedP
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         connectedRef = WeakReference(this)
         try {
-            setupOverlay()
+            setupTouchCanvasOverlay()
         } catch (e: Exception) {
             AppLogger.e(this, "AccessibilityOverlay", "Cannot attach touch renderer", e)
         }
-        
-        val pref = getSharedPreferences("KeyViewerPrefs", MODE_PRIVATE)
+
+        val pref = KeyViewerPreferences.prefs(this)
         pref.registerOnSharedPreferenceChangeListener(this)
         updateKeyMap(pref)
         OverlayService.instance?.onAccessibilityHostConnected()
     }
 
-    // All window operations and lifecycle callbacks run on the main thread.
     fun showKeyViewer(view: View, params: WindowManager.LayoutParams): Boolean {
         if (connectedInstance !== this) return false
         require(params.type == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
-        if (keyViewerView != null && keyViewerView !== view) removeKeyViewer(keyViewerView!!)
+        if (keyViewerView != null && keyViewerView !== view) {
+            removeKeyViewer(keyViewerView!!)
+        }
         return try {
             if (keyViewerView === view && view.parent != null) {
-                // Key-mode rebuilds replace LayoutParams; retain this connection's token.
                 params.token = (view.layoutParams as? WindowManager.LayoutParams)?.token
                 windowManager.updateViewLayout(view, params)
             } else {
-                // addView supplies the current service token. Never reuse a previous one.
                 params.token = null
                 windowManager.addView(view, params)
                 keyViewerView = view
@@ -98,52 +104,56 @@ class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedP
     }
 
     private fun updateKeyMap(pref: SharedPreferences) {
-        currentKeyMap.clear()
-        val keyMode = pref.getInt("current_key_mode", 6)
-        for (i in 0 until keyMode) {
-            val savedKeyCode = pref.getInt("key_code_${keyMode}_$i", -1)
-            if (savedKeyCode != -1) {
-                currentKeyMap[savedKeyCode] = i
-            }
-        }
+        val keyMode = KeyViewerPreferences.getKeyMode(pref)
+        currentKeyMap = KeyViewerPreferences.buildKeyMap(pref, keyMode)
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
-        if (key != null && (key.startsWith("key_code_") || key == "current_key_mode")) {
-            sharedPreferences?.let { updateKeyMap(it) }
+        if (sharedPreferences == null || key == null) return
+        if (key.startsWith("key_code_") ||
+            key == KeyViewerPreferences.KEY_MODE ||
+            key == KeyViewerPreferences.KEY_INPUT_SOURCE
+        ) {
+            updateKeyMap(sharedPreferences)
         }
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        val keyIndex = currentKeyMap[event.keyCode]
-        
-        if (keyIndex != null) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                if (event.repeatCount == 0) { // Tránh bị lặp phím khi giữ
-                    OverlayService.instance?.triggerKeyPressFromKeyboard(
-                        keyIndex, true, event.eventTime
-                    )
+        val keyIndex = currentKeyMap[event.keyCode] ?: return false
+        val service = OverlayService.instance ?: return false
+
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount == 0) {
+                    service.triggerKeyPressFromKeyboard(keyIndex, isDown = true, eventTime = event.eventTime)
                 }
-            } else if (event.action == KeyEvent.ACTION_UP) {
-                OverlayService.instance?.triggerKeyPressFromKeyboard(
-                    keyIndex, false, event.eventTime
-                )
+            }
+            KeyEvent.ACTION_UP -> {
+                service.triggerKeyPressFromKeyboard(keyIndex, isDown = false, eventTime = event.eventTime)
             }
         }
-        
-        return false // Xuyên qua để vào game
+        return false
     }
 
-    private fun setupOverlay() {
+    private fun setupTouchCanvasOverlay() {
         pointerCanvasView = object : View(this) {
-            private val blackPaint = Paint().apply { color = Color.BLACK; style = Paint.Style.STROKE; strokeWidth = 10f; alpha = 204; isAntiAlias = true }
-            private val whitePaint = Paint().apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 5f; alpha = 204; isAntiAlias = true }
+            private val blackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                style = Paint.Style.STROKE
+                strokeWidth = 10f
+                alpha = 204
+            }
+            private val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                style = Paint.Style.STROKE
+                strokeWidth = 5f
+                alpha = 204
+            }
 
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
                 for (pt in SharedTouchData.points) {
                     if (pt.isActive) {
-                        // Vẽ viền đen ngoài, viền trắng trong
                         canvas.drawCircle(pt.x, pt.y, 40f, blackPaint)
                         canvas.drawCircle(pt.x, pt.y, 40f, whitePaint)
                     }
@@ -156,23 +166,18 @@ class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedP
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSPARENT
         ).apply {
-            // ĐỒNG BỘ 1: Ép điểm gốc (0,0) lên góc trên cùng bên trái
-            gravity = android.view.Gravity.TOP or android.view.Gravity.START
-
-            // ĐỒNG BỘ 2: Xin quyền đâm xuyên tai thỏ giống hệt OverlayService
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
 
         windowManager.addView(pointerCanvasView, params)
-
-        // Nhận lệnh vẽ lại từ Shizuku
         SharedTouchData.invalidateCallback = {
             pointerCanvasView?.postInvalidate()
         }
@@ -180,7 +185,7 @@ class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedP
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
-    
+
     override fun onUnbind(intent: Intent?): Boolean {
         disconnect()
         return super.onUnbind(intent)
@@ -189,19 +194,19 @@ class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedP
     private fun disconnect() {
         val wasConnected = connectedInstance === this
         if (wasConnected) connectedRef = null
-        getSharedPreferences("KeyViewerPrefs", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(this)
+        KeyViewerPreferences.prefs(this).unregisterOnSharedPreferenceChangeListener(this)
         keyViewerView?.let { removeKeyViewer(it) }
-        pointerCanvasView?.let {
+        pointerCanvasView?.let { view ->
             if (::windowManager.isInitialized) {
                 try {
-                    windowManager.removeViewImmediate(it)
+                    windowManager.removeViewImmediate(view)
                 } catch (e: Exception) {
                     AppLogger.e(this, "AccessibilityOverlay", "Cannot remove touch renderer", e)
                 }
             }
         }
         pointerCanvasView = null
-        currentKeyMap.clear()
+        currentKeyMap = emptyMap()
         if (wasConnected) {
             SharedTouchData.invalidateCallback = null
             OverlayService.instance?.onAccessibilityHostDisconnected()

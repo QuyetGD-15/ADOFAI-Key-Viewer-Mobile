@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
+import com.quyetgd.keyvieweroverlay.data.KeyViewerPreferences
 import java.io.PrintWriter
 import java.io.StringWriter
 
@@ -15,43 +17,42 @@ class MyApplication : Application() {
         super.onCreate()
 
         AppLogger.log(this, "=== APP STARTED ===")
-        AppLogger.log(this, "Thiết bị: ${Build.MANUFACTURER} ${Build.MODEL}")
-        AppLogger.log(this, "Phiên bản Android: ${Build.VERSION.RELEASE}")
-        AppLogger.log(this, "Cấp API: ${Build.VERSION.SDK_INT}")
+        AppLogger.log(this, "Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+        AppLogger.log(this, "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
 
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-            override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {}
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
             override fun onActivityStarted(activity: Activity) {
                 startedActivities++
                 if (startedActivities == 1) {
-                    AppLogger.log(this@MyApplication, "=== APP MỞ LÊN (FOREGROUND) ===")
+                    AppLogger.log(this@MyApplication, "=== APP FOREGROUND ===")
                 }
             }
-            override fun onActivityResumed(activity: Activity) {}
-            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
             override fun onActivityStopped(activity: Activity) {
-                startedActivities--
+                startedActivities = (startedActivities - 1).coerceAtLeast(0)
                 if (startedActivities == 0) {
-                    AppLogger.log(this@MyApplication, "=== APP ẨN ĐI (BACKGROUND) ===")
+                    AppLogger.log(this@MyApplication, "=== APP BACKGROUND ===")
                 }
             }
-            override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) {}
-            override fun onActivityDestroyed(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
         })
 
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
-
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            // 1. Chuyển Throwable thành String (Stack Trace)
-            val sw = StringWriter()
-            throwable.printStackTrace(PrintWriter(sw))
-            val stackTrace = sw.toString()
-
-            // 2. Lưu vào SharedPreferences
-            val pref = getSharedPreferences("CrashPrefs", Context.MODE_PRIVATE)
-            pref.edit().putString("CRASH_LOG", stackTrace).apply()
-
-            // 3. Gọi Handler mặc định để App crash như bình thường
+            try {
+                val sw = StringWriter()
+                throwable.printStackTrace(PrintWriter(sw))
+                val stackTrace = sw.toString()
+                // Must commit synchronously before the process terminates.
+                getSharedPreferences(KeyViewerPreferences.PREFS_CRASH, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KeyViewerPreferences.KEY_CRASH_LOG, stackTrace)
+                    .commit()
+            } catch (_: Throwable) {
+            }
             defaultHandler?.uncaughtException(thread, throwable)
         }
     }

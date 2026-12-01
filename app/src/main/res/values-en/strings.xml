@@ -66,7 +66,7 @@
     <string name="section_key">1. KEY</string>
     <string name="pos_x_label">Position X: %d</string>
     <string name="pos_y_label">Position Y: %d</string>
-    <string name="scale_label">Scale: %.1f</string>
+    <string name="scale_label">Scale: %.2f</string>
     <string name="key_width_label">Key Width: %d</string>
     <string name="key_height_label">Key Height: %d</string>
     <string name="spacing_label">Spacing: %d</string>
@@ -102,7 +102,7 @@
     <string name="color_a">A</string>
     <string name="color_ok">OK</string>
     <string name="color_cancel">Cancel</string>
-    <string name="speed_label">Speed: %.1f</string>
+    <string name="speed_label">Speed: %.2f</string>
     <string name="limit_label">Flight Limit: %d</string>
     <string name="reset">Reset</string>
     <string name="save_preset">Save</string>
@@ -229,6 +229,7 @@
     <string name="toast_force_10k_touch">Touch mode does not support %d keys, forced to 10 keys</string>
     <!-- Shadow Settings -->
     <string name="pref_enable_shadow">KeyRain Shadow</string>
+    <string name="pref_performance_shadow">Lightweight shadow</string>
     <string name="pref_edge_fade_rain">Edge Fade Rain</string>
     <string name="pref_edge_fade_distance">Fade distance: %d px</string>
 
@@ -269,4 +270,14 @@
     <string name="hitbox_auto_right_hand">RIGHT HAND</string>
     <string name="hitbox_auto_drag_hint">Drag the divider left or right</string>
     <string name="hitbox_auto_preview_description">Preview of left-hand and right-hand areas</string>
+    <string name="auto_apps_usage_step_title">①  Usage Data Access</string>
+    <string name="auto_apps_usage_denied_title">①  Permission Not Granted</string>
+    <string name="mapping_clear">Clear</string>
+    <string name="mapping_duplicate_reassigned">Moved %1$s from Key %2$d</string>
+    <string name="theme_preset_empty">This custom preset has no saved data yet</string>
+    <string name="theme_summary_basic">Basic · Tap to open Theme Editor</string>
+    <string name="theme_summary_advanced">Advanced (%1$d keys) · Tap to open Theme Editor</string>
+    <string name="update_up_to_date">You are on the latest version (%s)</string>
+    <string name="update_check_failed">Unable to check for updates</string>
+    <string name="update_install_permission_required">Please allow installing unknown apps to update</string>
 </resources>

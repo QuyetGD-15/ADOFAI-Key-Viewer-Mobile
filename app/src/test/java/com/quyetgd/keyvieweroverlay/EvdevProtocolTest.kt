@@ -38,6 +38,8 @@ class EvdevProtocolTest {
         val selected = EvdevProtocol.selectBestTouchDevice(devices)
         assertNotNull(selected)
         assertEquals("/dev/input/event3", selected!!.path)
+        assertEquals(0f, selected.minX, 0.01f)
+        assertEquals(0f, selected.minY, 0.01f)
         assertEquals(1079f, selected.maxX, 0.01f)
         assertEquals(2159f, selected.maxY, 0.01f)
         assertTrue(selected.hasMtSlot)

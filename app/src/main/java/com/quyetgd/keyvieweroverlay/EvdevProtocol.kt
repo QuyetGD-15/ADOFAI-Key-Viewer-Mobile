@@ -9,7 +9,9 @@ data class EvdevDeviceInfo(
     val maxY: Float,
     val hasMtSlot: Boolean = false,
     val initialSlot: Int = 0,
-    val hasDirectProp: Boolean = false
+    val hasDirectProp: Boolean = false,
+    val minX: Float = 0f,
+    val minY: Float = 0f
 )
 
 object EvdevProtocol {
@@ -32,7 +34,8 @@ object EvdevProtocol {
     const val PAYLOAD_OFFSET_32 = 8
     const val PAYLOAD_OFFSET_64 = 16
 
-    private val MAX_REGEX = Regex("""max\s+(\d+)""")
+    private val MIN_REGEX = Regex("""min\s+(-?\d+)""")
+    private val MAX_REGEX = Regex("""max\s+(-?\d+)""")
     private val VALUE_REGEX = Regex("""value\s+(-?\d+)""")
     private val MT_SLOT_TOKEN = Regex("""(^|\s|:)(ABS_MT_SLOT|002f)(\s|:|$)""")
     private val MT_POS_X_TOKEN = Regex("""(^|\s|:)(ABS_MT_POSITION_X|0035)(\s|:|$)""")
@@ -59,6 +62,8 @@ object EvdevProtocol {
         var currentName = ""
         var hasX = false
         var hasY = false
+        var tempMinX = 0f
+        var tempMinY = 0f
         var tempMaxX = 1f
         var tempMaxY = 1f
         var hasMtSlot = false
@@ -77,7 +82,9 @@ object EvdevProtocol {
                         maxY = tempMaxY,
                         hasMtSlot = hasMtSlot,
                         initialSlot = initialSlot.coerceIn(0, 31),
-                        hasDirectProp = hasDirectProp
+                        hasDirectProp = hasDirectProp,
+                        minX = tempMinX,
+                        minY = tempMinY
                     )
                 )
             }
@@ -92,6 +99,8 @@ object EvdevProtocol {
                     currentName = ""
                     hasX = false
                     hasY = false
+                    tempMinX = 0f
+                    tempMinY = 0f
                     tempMaxX = 1f
                     tempMaxY = 1f
                     hasMtSlot = false
@@ -123,10 +132,12 @@ object EvdevProtocol {
                     }
                     if (MT_POS_X_TOKEN.containsMatchIn(line)) {
                         hasX = true
+                        MIN_REGEX.find(line)?.groupValues?.get(1)?.toFloatOrNull()?.let { tempMinX = it }
                         MAX_REGEX.find(line)?.groupValues?.get(1)?.toFloatOrNull()?.let { tempMaxX = it }
                     }
                     if (MT_POS_Y_TOKEN.containsMatchIn(line)) {
                         hasY = true
+                        MIN_REGEX.find(line)?.groupValues?.get(1)?.toFloatOrNull()?.let { tempMinY = it }
                         MAX_REGEX.find(line)?.groupValues?.get(1)?.toFloatOrNull()?.let { tempMaxY = it }
                     }
                 }

@@ -13,7 +13,7 @@ class FastCounterView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER // Luôn căn giữa
+        textAlign = Paint.Align.CENTER
     }
 
     private var currentValue = -1
@@ -25,14 +25,30 @@ class FastCounterView @JvmOverloads constructor(
     private var cachedFontAscent = textPaint.ascent()
     private var cachedFontDescent = textPaint.descent()
 
-    // Bỏ qua bộ đệm nháp GPU, tăng tốc độ render phần cứng
     override fun hasOverlappingRendering(): Boolean = false
 
     var formatWithComma = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (currentValue >= 0) {
+                rebuildDigits()
+                invalidate()
+            }
+        }
+
+    var textAlignment: Paint.Align = Paint.Align.CENTER
+        set(value) {
+            if (field == value) return
+            field = value
+            textPaint.textAlign = value
+            invalidate()
+        }
 
     fun setCount(value: Int) {
-        if (this.currentValue == value) return
-        this.currentValue = value
+        val safe = value.coerceAtLeast(0)
+        if (currentValue == safe) return
+        currentValue = safe
         rebuildDigits()
         invalidate()
     }
@@ -41,12 +57,12 @@ class FastCounterView @JvmOverloads constructor(
         var temp = currentValue
         charCount = 0
 
-        if (temp == 0) {
+        if (temp <= 0) {
             digitChars[0] = '0'
             charCount = 1
         } else {
             var digitIndex = 0
-            while (temp > 0) {
+            while (temp > 0 && charCount < digitChars.size - 1) {
                 if (formatWithComma && digitIndex > 0 && digitIndex % 3 == 0) {
                     digitChars[charCount++] = ','
                 }
@@ -54,8 +70,6 @@ class FastCounterView @JvmOverloads constructor(
                 temp /= 10
                 digitIndex++
             }
-
-            // Đảo ngược mảng
             for (i in 0 until charCount / 2) {
                 val t = digitChars[i]
                 digitChars[i] = digitChars[charCount - 1 - i]
@@ -66,11 +80,7 @@ class FastCounterView @JvmOverloads constructor(
     }
 
     private fun refreshTextMetrics() {
-        cachedTextWidth = if (charCount > 0) {
-            textPaint.measureText(digitChars, 0, charCount)
-        } else {
-            0f
-        }
+        cachedTextWidth = if (charCount > 0) textPaint.measureText(digitChars, 0, charCount) else 0f
         cachedFontAscent = textPaint.ascent()
         cachedFontDescent = textPaint.descent()
     }
@@ -82,7 +92,6 @@ class FastCounterView @JvmOverloads constructor(
         invalidate()
     }
 
-    // THÊM API NHẬN KÍCH CỠ CHỮ
     fun setTextSize(sizePx: Float) {
         if (textPaint.textSize == sizePx) return
         textPaint.textSize = sizePx
@@ -97,19 +106,19 @@ class FastCounterView @JvmOverloads constructor(
     }
 
     fun setUnderline(underline: Boolean) {
-        if (this.isUnderline == underline) return
-        this.isUnderline = underline
+        if (isUnderline == underline) return
+        isUnderline = underline
         textPaint.isUnderlineText = underline
         invalidate()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val desiredWidth = cachedTextWidth.toInt()
-        val desiredHeight = (cachedFontDescent - cachedFontAscent).toInt()
-        
-        val width = resolveSize(desiredWidth, widthMeasureSpec)
-        val height = resolveSize(desiredHeight, heightMeasureSpec)
-        setMeasuredDimension(width, height)
+        val desiredWidth = cachedTextWidth.toInt() + paddingLeft + paddingRight
+        val desiredHeight = (cachedFontDescent - cachedFontAscent).toInt() + paddingTop + paddingBottom
+        setMeasuredDimension(
+            resolveSize(desiredWidth, widthMeasureSpec),
+            resolveSize(desiredHeight, heightMeasureSpec)
+        )
     }
 
     override fun drawableStateChanged() {
@@ -127,27 +136,15 @@ class FastCounterView @JvmOverloads constructor(
         }
     }
 
-    var textAlignment: Paint.Align = Paint.Align.CENTER
-        set(value) {
-            if (field == value) return
-            field = value
-            textPaint.textAlign = value
-            invalidate()
-        }
-
     override fun onDraw(canvas: Canvas) {
         if (charCount == 0) return
 
         val viewWidth = width.toFloat()
         val viewHeight = height.toFloat()
-
-        // 1. TÍNH TOÁN CHỐNG TRÀN CHỮ
         val textWidth = cachedTextWidth
-        val maxWidth = viewWidth * 0.9f // Giữ lại 10% làm lề an toàn
+        val maxWidth = viewWidth * 0.9f
 
         canvas.save()
-
-        // 2. Dịch trục vẽ ra đúng lề
         val y = viewHeight / 2f - (cachedFontDescent + cachedFontAscent) / 2f
         val x = when (textAlignment) {
             Paint.Align.LEFT -> viewWidth * 0.05f
@@ -156,13 +153,11 @@ class FastCounterView @JvmOverloads constructor(
         }
         canvas.translate(x, y)
 
-        // 3. AUTO-FIT: Nếu chữ dài hơn ô vuông, tự động bóp tỉ lệ lại!
-        if (textWidth > maxWidth && textWidth > 0) {
+        if (textWidth > maxWidth && textWidth > 0f) {
             val scale = maxWidth / textWidth
-            canvas.scale(scale, scale) // Bóp đều cả ngang và dọc để chữ không bị méo
+            canvas.scale(scale, scale)
         }
 
-        // Vẽ mảng byte nguyên thủy (Zero-Allocation)
         canvas.drawText(digitChars, 0, charCount, 0f, 0f, textPaint)
         canvas.restore()
     }

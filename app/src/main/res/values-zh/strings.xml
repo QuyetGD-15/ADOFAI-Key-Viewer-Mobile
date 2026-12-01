@@ -66,7 +66,7 @@
     <string name="section_key">1. 按键</string>
     <string name="pos_x_label">X 位置：%d</string>
     <string name="pos_y_label">Y 位置：%d</string>
-    <string name="scale_label">缩放：%.1f</string>
+    <string name="scale_label">缩放：%.2f</string>
     <string name="key_width_label">按键宽度：%d</string>
     <string name="key_height_label">按键高度：%d</string>
     <string name="spacing_label">间距：%d</string>
@@ -102,7 +102,7 @@
     <string name="color_a">A</string>
     <string name="color_ok">确定</string>
     <string name="color_cancel">取消</string>
-    <string name="speed_label">速度：%.1f</string>
+    <string name="speed_label">速度：%.2f</string>
     <string name="limit_label">飞行限制：%d</string>
     <string name="reset">重置</string>
     <string name="save_preset">保存</string>
@@ -270,4 +270,14 @@
     <string name="hitbox_auto_right_hand">右手</string>
     <string name="hitbox_auto_drag_hint">向左或向右拖动分隔线</string>
     <string name="hitbox_auto_preview_description">左右手区域预览</string>
+    <string name="auto_apps_usage_step_title">①  使用情况访问权限</string>
+    <string name="auto_apps_usage_denied_title">①  尚未授予权限</string>
+    <string name="mapping_clear">清除</string>
+    <string name="mapping_duplicate_reassigned">已将 %1$s 从按键 %2$d 移动至此</string>
+    <string name="theme_preset_empty">此自定义预设尚未保存数据</string>
+    <string name="theme_summary_basic">基础 · 点击打开主题编辑器</string>
+    <string name="theme_summary_advanced">高级（%1$d键）· 点击打开主题编辑器</string>
+    <string name="update_up_to_date">已是最新版本（%s）</string>
+    <string name="update_check_failed">无法检查更新</string>
+    <string name="update_install_permission_required">请允许安装未知来源应用以进行更新</string>
 </resources>

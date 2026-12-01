@@ -8,19 +8,26 @@ import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import com.quyetgd.keyvieweroverlay.data.HitboxRepository
 import kotlin.math.abs
 
-/** Visual-only preview for the future automatic left/right hitbox mode. */
+/** Interactive preview for automatic left/right hand hitbox splitting. */
 class AutoHitboxPreviewView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
-    var dividerFraction: Float = 0.5f
-        set(value) { field = value.coerceIn(0.12f, 0.88f); invalidate() }
+
+    var dividerFraction: Float = HitboxRepository.DEFAULT_AUTO_DIVIDER
+        set(value) {
+            field = value.coerceIn(HitboxRepository.MIN_AUTO_DIVIDER, HitboxRepository.MAX_AUTO_DIVIDER)
+            invalidate()
+        }
+
     var onDividerChanged: (() -> Unit)? = null
 
+    private val density = resources.displayMetrics.density
     private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#66F5E9")
-        strokeWidth = 2f
+        strokeWidth = 2f * density
         style = Paint.Style.STROKE
     }
     private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -52,20 +59,20 @@ class AutoHitboxPreviewView @JvmOverloads constructor(
     }
     private var draggingDivider = false
 
-    init { isClickable = true; contentDescription = context.getString(R.string.hitbox_auto_preview_description) }
+    init {
+        isClickable = true
+        contentDescription = context.getString(R.string.hitbox_auto_preview_description)
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (width <= 0 || height <= 0) return
-        val density = resources.displayMetrics.density
         val dividerX = width * dividerFraction
 
         canvas.drawColor(Color.parseColor("#151515"))
         canvas.drawRect(0f, 0f, dividerX, height.toFloat(), leftRegionPaint)
         canvas.drawRect(dividerX, 0f, width.toFloat(), height.toFloat(), rightRegionPaint)
 
-        // Subtle edge accents make the two touch zones readable without competing with the game.
-        dividerPaint.strokeWidth = 2f * density
         canvas.drawLine(dividerX, 0f, dividerX, height.toFloat(), dividerPaint)
         canvas.drawCircle(dividerX, height / 2f, 28f * density, handlePaint)
         canvas.drawCircle(dividerX, height / 2f, 28f * density, dividerPaint)
@@ -82,7 +89,6 @@ class AutoHitboxPreviewView @JvmOverloads constructor(
         val hint = context.getString(R.string.hitbox_auto_drag_hint)
         val hintY = height - 28f * density
         val hintWidth = hintPaint.measureText(hint) + 32f * density
-        hintPillPaint.color = Color.parseColor("#B21E1E1E")
         canvas.drawRoundRect(
             width / 2f - hintWidth / 2f, hintY - 22f * density,
             width / 2f + hintWidth / 2f, hintY + 10f * density,
@@ -90,16 +96,28 @@ class AutoHitboxPreviewView @JvmOverloads constructor(
         )
         canvas.drawText(hint, width / 2f, hintY, hintPaint)
     }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val dividerX = width * dividerFraction
-        val touchRadius = 42f * resources.displayMetrics.density
+        val touchRadius = 42f * density
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 draggingDivider = abs(event.x - dividerX) <= touchRadius
-                if (draggingDivider) { parent?.requestDisallowInterceptTouchEvent(true); return true }
+                if (draggingDivider) {
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    return true
+                }
             }
-            MotionEvent.ACTION_MOVE -> if (draggingDivider && width > 0) { dividerFraction = event.x / width.toFloat(); onDividerChanged?.invoke(); return true }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (draggingDivider) { parent?.requestDisallowInterceptTouchEvent(false); draggingDivider = false; return true }
+            MotionEvent.ACTION_MOVE -> if (draggingDivider && width > 0) {
+                dividerFraction = event.x / width.toFloat()
+                onDividerChanged?.invoke()
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (draggingDivider) {
+                parent?.requestDisallowInterceptTouchEvent(false)
+                draggingDivider = false
+                return true
+            }
         }
         return draggingDivider
     }

@@ -25,7 +25,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
-import android.widget.*
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
@@ -39,6 +46,7 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import com.quyetgd.keyvieweroverlay.data.KeyViewerPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -52,7 +60,8 @@ class AutoAppsDialog : DialogFragment() {
         private const val TAG = "auto_apps"
         fun show(activity: AppCompatActivity) {
             if (!activity.supportFragmentManager.isStateSaved &&
-                activity.supportFragmentManager.findFragmentByTag(TAG) == null) {
+                activity.supportFragmentManager.findFragmentByTag(TAG) == null
+            ) {
                 AutoAppsDialog().showNow(activity.supportFragmentManager, TAG)
             }
         }
@@ -82,8 +91,8 @@ class AutoAppsDialog : DialogFragment() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        val prefs = requireContext().getSharedPreferences("KeyViewerPrefs", Context.MODE_PRIVATE)
-        draft.addAll(state?.getStringArrayList("draft") ?: prefs.getStringSet("allowed_apps", emptySet()).orEmpty())
+        val prefs = KeyViewerPreferences.prefs(requireContext())
+        draft.addAll(state?.getStringArrayList("draft") ?: prefs.getStringSet(KeyViewerPreferences.KEY_ALLOWED_APPS, emptySet()).orEmpty())
         query = state?.getString("query").orEmpty()
         hideAdvice = state?.getBoolean("hideAdvice") ?: false
         phase = state?.getString("phase") ?: if (hasUsageAccess()) nextPhase() else "permission"
@@ -119,26 +128,17 @@ class AutoAppsDialog : DialogFragment() {
             val metrics = resources.displayMetrics
             setLayout(
                 (metrics.widthPixels * 0.94f).toInt().coerceAtMost(dp(660)),
-                (metrics.heightPixels * 0.90f).toInt().coerceAtMost(dp(860))
+                WindowManager.LayoutParams.WRAP_CONTENT
             )
         }
         loadJob?.cancel()
         loadJob = null
         render()
-        root.post { resizeWindowToContent() }
-    }
-
-    private fun resizeWindowToContent() {
-        val window = dialog?.window ?: return
-        val metrics = resources.displayMetrics
-        val width = (metrics.widthPixels * 0.94f).toInt().coerceAtMost(dp(660))
-        val maxHeight = (metrics.heightPixels * 0.82f).toInt().coerceAtMost(dp(760))
-        window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
     }
 
     private fun nextPhase(): String = if (
-        isXiaomi() && !requireContext().getSharedPreferences("KeyViewerPrefs", Context.MODE_PRIVATE)
-            .getBoolean("xiaomi_warning_dismissed", false)
+        isXiaomi() && !KeyViewerPreferences.prefs(requireContext())
+            .getBoolean(KeyViewerPreferences.KEY_XIAOMI_WARNING_DISMISSED, false)
     ) "advice" else "picker"
 
     private fun hasUsageAccess(): Boolean = try {
@@ -151,7 +151,9 @@ class AutoAppsDialog : DialogFragment() {
             ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
         }
         mode == AppOpsManager.MODE_ALLOWED
-    } catch (_: Exception) { false }
+    } catch (_: Exception) {
+        false
+    }
 
     private fun render() {
         if (!isAdded || !::root.isInitialized) return
@@ -170,10 +172,13 @@ class AutoAppsDialog : DialogFragment() {
         if (phase == "picker") {
             root.addView(content, LinearLayout.LayoutParams(-1, -2))
         } else {
-            root.addView(ScrollView(requireContext()).apply {
-                isFillViewport = true
-                addView(content)
-            }, LinearLayout.LayoutParams(-1, 0, 1f))
+            root.addView(
+                ScrollView(requireContext()).apply {
+                    isFillViewport = true
+                    addView(content)
+                },
+                LinearLayout.LayoutParams(-1, 0, 1f)
+            )
         }
         root.addView(footer, LinearLayout.LayoutParams(-1, -2))
 
@@ -204,7 +209,6 @@ class AutoAppsDialog : DialogFragment() {
         })
         titleBlock.addView(TextView(requireContext()).apply {
             text = when (phase) {
-                "permission", "denied", "settings" -> getString(R.string.usage_stats_required)
                 "advice" -> getString(R.string.xiaomi_warning_title)
                 "picker" -> getString(R.string.auto_apps_picker_hint)
                 else -> getString(R.string.usage_stats_required)
@@ -255,7 +259,10 @@ class AutoAppsDialog : DialogFragment() {
             setPadding(dp(18), dp(18), dp(18), dp(18))
         }
         box.addView(TextView(requireContext()).apply {
-            text = if (phase == "permission") "①  Quyền Truy cập dữ liệu sử dụng" else "①  Quyền chưa được cấp"
+            setText(
+                if (phase == "permission") R.string.auto_apps_usage_step_title
+                else R.string.auto_apps_usage_denied_title
+            )
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             setTypeface(typeface, Typeface.BOLD)
@@ -273,8 +280,13 @@ class AutoAppsDialog : DialogFragment() {
                 render()
             } else {
                 phase = "settings"
-                try { usageSettings.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-                catch (_: Exception) { phase = "denied"; render(); settingsError() }
+                try {
+                    usageSettings.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                } catch (_: Exception) {
+                    phase = "denied"
+                    render()
+                    settingsError()
+                }
             }
         }
         box.addView(action)
@@ -307,8 +319,15 @@ class AutoAppsDialog : DialogFragment() {
 
         val open = button(R.string.auto_apps_open_settings, true) {
             val context = requireContext()
-            try { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }
-            catch (_: Exception) { try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) { settingsError() } }
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+            } catch (_: Exception) {
+                try {
+                    startActivity(Intent(Settings.ACTION_SETTINGS))
+                } catch (_: Exception) {
+                    settingsError()
+                }
+            }
         }
         content.addView(open, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
         content.addView(CheckBox(requireContext()).apply {
@@ -319,8 +338,11 @@ class AutoAppsDialog : DialogFragment() {
         })
         addFooterCancel()
         addFooterAction(R.string.auto_apps_continue, true) {
-            if (hideAdvice) requireContext().getSharedPreferences("KeyViewerPrefs", Context.MODE_PRIVATE)
-                .edit().putBoolean("xiaomi_warning_dismissed", true).apply()
+            if (hideAdvice) {
+                KeyViewerPreferences.prefs(requireContext()).edit()
+                    .putBoolean(KeyViewerPreferences.KEY_XIAOMI_WARNING_DISMISSED, true)
+                    .apply()
+            }
             phase = "picker"
             render()
         }
@@ -335,7 +357,9 @@ class AutoAppsDialog : DialogFragment() {
             setPadding(dp(2), 0, 0, dp(8))
         }
         content.addView(count)
-        fun updateCount() { count.text = getString(R.string.auto_apps_count, draft.size) }
+        fun updateCount() {
+            count.text = getString(R.string.auto_apps_count, draft.size)
+        }
 
         val searchLayout = TextInputLayout(requireContext()).apply {
             hint = getString(R.string.auto_apps_search)
@@ -347,15 +371,9 @@ class AutoAppsDialog : DialogFragment() {
             setSingleLine(true)
             setText(query)
             contentDescription = getString(R.string.auto_apps_search)
-            isFocusableInTouchMode = true
-            showSoftInputOnFocus = true
-            setOnTouchListener { view, event ->
-                if (event.actionMasked == android.view.MotionEvent.ACTION_UP) {
-                    focusAndShowKeyboard(view)
-                }
-                true
+            setOnFocusChangeListener { view, focused ->
+                if (focused) showKeyboard(view)
             }
-            setOnFocusChangeListener { view, focused -> if (focused) focusAndShowKeyboard(view) }
         }
         searchLayout.addView(search)
         content.addView(searchLayout, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
@@ -381,10 +399,13 @@ class AutoAppsDialog : DialogFragment() {
             clipToPadding = false
         }
         val listSurface = card(0x331E1E1E, R.color.md3_primary_variant)
-        listSurface.addView(FrameLayout(requireContext()).apply {
-            addView(rows, FrameLayout.LayoutParams(-1, -1))
-            addView(statePanel, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
-        }, ViewGroup.LayoutParams(-1, -1))
+        listSurface.addView(
+            FrameLayout(requireContext()).apply {
+                addView(rows, FrameLayout.LayoutParams(-1, -1))
+                addView(statePanel, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+            },
+            ViewGroup.LayoutParams(-1, -1)
+        )
         val listHeight = minOf(dp(360), (resources.displayMetrics.heightPixels * 0.40f).toInt())
         content.addView(listSurface, LinearLayout.LayoutParams(-1, listHeight))
 
@@ -396,11 +417,17 @@ class AutoAppsDialog : DialogFragment() {
             status.text = if (loaded.isEmpty()) getString(R.string.auto_apps_empty) else getString(R.string.auto_apps_no_results)
             adapter.submitList(visible)
         }
-        search.doAfterTextChanged { query = it.toString(); filter() }
+        search.doAfterTextChanged {
+            query = it.toString()
+            filter()
+        }
         addFooterCancel()
         addFooterAction(R.string.auto_apps_save, true) {
-            requireContext().getSharedPreferences("KeyViewerPrefs", Context.MODE_PRIVATE)
-                .edit().putStringSet("allowed_apps", draft.toSet()).apply()
+            val ctx = requireContext()
+            KeyViewerPreferences.prefs(ctx).edit()
+                .putStringSet(KeyViewerPreferences.KEY_ALLOWED_APPS, draft.toSet())
+                .apply()
+            KeyViewerPreferences.sendOverlayBroadcast(ctx, KeyViewerPreferences.ACTION_UPDATE_CONFIG)
             dismiss()
         }
 
@@ -418,7 +445,11 @@ class AutoAppsDialog : DialogFragment() {
                             .distinctBy { it.activityInfo.packageName }
                             .map {
                                 val pkg = it.activityInfo.packageName
-                                App(runCatching { it.loadLabel(pm).toString() }.getOrDefault(pkg), pkg, runCatching { it.loadIcon(pm) }.getOrNull())
+                                App(
+                                    runCatching { it.loadLabel(pm).toString() }.getOrDefault(pkg),
+                                    pkg,
+                                    runCatching { it.loadIcon(pm) }.getOrNull()
+                                )
                             }
                             .sortedWith(compareBy<App> { it.label.lowercase(Locale.ROOT) }.thenBy { it.pkg })
                     }
@@ -428,26 +459,22 @@ class AutoAppsDialog : DialogFragment() {
                 } catch (_: Exception) {
                     progress.visibility = View.GONE
                     status.setText(R.string.auto_apps_load_error)
-                } finally { loadJob = null }
+                } finally {
+                    loadJob = null
+                }
             }
         }
     }
 
-    private fun focusAndShowKeyboard(view: View) {
-        view.isFocusable = true
-        view.isFocusableInTouchMode = true
-        view.requestFocus()
-        val window = dialog?.window
-        window?.setSoftInputMode(
+    private fun showKeyboard(view: View) {
+        dialog?.window?.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
-                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
         )
-        view.postDelayed({
-            val imm = requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.restartInput(view)
-            val shown = imm.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
-            if (!shown) imm.showSoftInput(view, InputMethodManager.SHOW_FORCED)
-        }, 180L)
+        view.post {
+            val imm = context?.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return@post
+            imm.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+        }
     }
 
     private fun addFooterCancel() = addFooterAction(R.string.auto_apps_cancel, false) { dismiss() }
@@ -461,11 +488,19 @@ class AutoAppsDialog : DialogFragment() {
             if (primary) {
                 setTextColor(0xFFE5D9FF.toInt())
                 backgroundTintList = ColorStateList.valueOf(0xFF49356D.toInt())
-            } else setTextColor(0xFFD8C7FF.toInt())
+            } else {
+                setTextColor(0xFFD8C7FF.toInt())
+            }
         }
-        footer.addView(b, LinearLayout.LayoutParams(0, dp(48), if (primary) 1f else 0f).apply {
-            if (!primary) { width = dp(104); marginEnd = dp(8) }
-        })
+        footer.addView(
+            b,
+            LinearLayout.LayoutParams(0, dp(48), if (primary) 1f else 0f).apply {
+                if (!primary) {
+                    width = dp(104)
+                    marginEnd = dp(8)
+                }
+            }
+        )
     }
 
     private fun button(label: Int, primary: Boolean, action: () -> Unit): Button = Button(requireContext()).apply {
@@ -493,14 +528,16 @@ class AutoAppsDialog : DialogFragment() {
         override fun areItemsTheSame(old: App, new: App) = old.pkg == new.pkg
         override fun areContentsTheSame(old: App, new: App) = old == new
     }) {
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AppHolder = AppHolder(CheckBox(parent.context).apply {
-            layoutParams = RecyclerView.LayoutParams(-1, -2).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
-            minHeight = dp(72)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            setBackgroundResource(R.drawable.auto_apps_row)
-            buttonTintList = ColorStateList.valueOf(resources.getColor(R.color.md3_primary, null))
-            compoundDrawablePadding = dp(12)
-        })
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AppHolder = AppHolder(
+            CheckBox(parent.context).apply {
+                layoutParams = RecyclerView.LayoutParams(-1, -2).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
+                minHeight = dp(72)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setBackgroundResource(R.drawable.auto_apps_row)
+                buttonTintList = ColorStateList.valueOf(resources.getColor(R.color.md3_primary, null))
+                compoundDrawablePadding = dp(12)
+            }
+        )
 
         override fun onBindViewHolder(holder: AppHolder, position: Int) {
             val app = getItem(position)

@@ -3,8 +3,8 @@ package com.quyetgd.keyvieweroverlay
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.LinearGradient
+import android.graphics.Paint
 import android.graphics.Shader
 import android.os.SystemClock
 import android.util.AttributeSet
@@ -38,11 +38,9 @@ class KeyTrailView @JvmOverloads constructor(
 
     private val MAX_TRAILS = 150
     private val trailPool = Array(MAX_TRAILS) { Trail() }
-    private var advancedColors: Array<ThemeColorSet>? = null
     private var advancedTrailColors: IntArray? = null
     private var advancedShadowColors: IntArray? = null
 
-    // ================= TỐI ƯU CỌ VẼ (HỖ TRỢ CẢ 3 CHẾ ĐỘ ĐỔ BÓNG) =================
     private val trailPaintRow1 = Paint().apply { style = Paint.Style.FILL; isAntiAlias = true }
     private val shadowPaintRow1 = Paint().apply { style = Paint.Style.FILL; isAntiAlias = true }
     private val fadePaintRow1 = Paint().apply { style = Paint.Style.FILL; isAntiAlias = true }
@@ -50,32 +48,30 @@ class KeyTrailView @JvmOverloads constructor(
     private val shadowPaintRow2 = Paint().apply { style = Paint.Style.FILL; isAntiAlias = true }
     private val fadePaintRow2 = Paint().apply { style = Paint.Style.FILL; isAntiAlias = true }
 
-    // Trạng thái bật tắt từ Cài đặt
     private var isGlobalShadowEnabled = true
     private var isPerformanceShadow = false
     private var edgeFadeRain = false
-    private val GLOW_SPREAD = 12f // Độ tràn viền 4 hướng
+    private val GLOW_SPREAD = 12f
 
-    // ShadowLayer is expensive to mutate. Keep one small cache per row/paint and only
-    // touch the Paint when the effective shadow configuration changes.
+    // ShadowLayer cache per row (row 0 / row 1)
     private val shadowCacheValid = BooleanArray(2)
     private val shadowCacheKey = LongArray(2)
     private var fakeShadowColor1 = Color.TRANSPARENT
     private var fakeShadowColor2 = Color.TRANSPARENT
 
-    // Màu sắc Hàng 1
+    // Cached fade LinearGradients per lane/row so onDraw is zero-allocation.
+    private val cachedFadeShaders = arrayOfNulls<LinearGradient>(16)
+    private val cachedFadeColors = IntArray(16)
+    private var cachedFadeTopY = Float.NaN
+    private var cachedFadeEnd = Float.NaN
+
+    // Row 1 & Row 2 fallback colors
     private var rainColor1 = Color.WHITE
     private var rainShadowColor1 = Color.CYAN
-    private var isShadowEnabled1 = true
-
-    // Màu sắc Hàng 2
-    private var rainColor2 = Color.parseColor("#A78BFA")
-    private var rainShadowColor2 = Color.parseColor("#7C3AED")
-    private var isShadowEnabled2 = true
-    // ===============================================================================
+    private var rainColor2 = Color.parseColor(ThemeColorStore.DEFAULT_TRAIL_2)
+    private var rainShadowColor2 = Color.parseColor(ThemeColorStore.DEFAULT_SHADOW_2)
 
     private val baseSpeedPerMs = 1.5f
-
     var trailSpeed: Float = 1.0f
     var trailLimit: Float = 1.0f
     private var edgeFadePx = 40f
@@ -109,22 +105,16 @@ class KeyTrailView @JvmOverloads constructor(
         }
     }
 
-
-    // Do not use onVisibilityChanged here: Android may dispatch it from View's
-    // constructor, before this class's fields (including frameCallback) exist.
-    // isShown is checked by both the frame loop and addTrail instead.
-
     override fun onDetachedFromWindow() {
         stopRendering()
         super.onDetachedFromWindow()
     }
 
-    /** Stops frame callbacks and drops preview-only lane colors when a view is no longer used. */
     fun releaseResources() {
         stopRendering()
-        advancedColors = null
         advancedTrailColors = null
         advancedShadowColors = null
+        cachedFadeShaders.fill(null)
     }
 
     private fun clearTrails() {
@@ -134,9 +124,6 @@ class KeyTrailView @JvmOverloads constructor(
             if (trail.isActive) {
                 trail.isActive = false
                 trail.timeReleased = 0L
-                // activeTrails in the caller may still hold this object. Retire it
-                // instead of reviving that reference for a later key press.
-                // Allocation is limited to active slots at lifecycle clear, not frames.
                 trailPool[i] = Trail()
             }
         }
@@ -158,67 +145,124 @@ class KeyTrailView @JvmOverloads constructor(
         val perLaneTrail = advancedTrailColors
         val perLaneShadow = advancedShadowColors
 
-        // PASS 1: Vẽ Hàng 1
+        // PASS 1: Row 1 (lanes 0..7)
         for (i in 0 until MAX_TRAILS) {
             val trail = trailPool[i]
             if (!trail.isActive || trail.laneIndex >= 8) continue
-            val shadowPaint = if (isGlobalShadowEnabled && isPerformanceShadow && isShadowEnabled1) shadowPaintRow1 else null
-            val lane = trail.laneIndex
-            if (perLaneTrail != null && lane >= 0 && lane < perLaneTrail.size) {
-                trailPaintRow1.color = perLaneTrail[lane]
-            }
-            val laneShadow = if (perLaneShadow != null && lane >= 0 && lane < perLaneShadow.size) {
-                perLaneShadow[lane]
-            } else rainShadowColor1
-            if (shadowPaint != null) {
-                val fakeColor = Color.argb(100, Color.red(laneShadow), Color.green(laneShadow), Color.blue(laneShadow))
-                if (fakeShadowColor1 != fakeColor) {
-                    fakeShadowColor1 = fakeColor
-                    shadowPaintRow1.color = fakeColor
-                }
-            }
-            configureLanePaint(trailPaintRow1, laneShadow, isShadowEnabled1, 0)
-            drawSingleTrail(canvas, trail, trailPaintRow1, fadePaintRow1, shadowPaint, currentTimeMs, actualSpeedPerMs, screenHeight)
+            drawTrailForRow(
+                canvas = canvas,
+                trail = trail,
+                row = 0,
+                trailPaint = trailPaintRow1,
+                fadePaint = fadePaintRow1,
+                perfShadowPaint = shadowPaintRow1,
+                fallbackTrail = rainColor1,
+                fallbackShadow = rainShadowColor1,
+                perLaneTrail = perLaneTrail,
+                perLaneShadow = perLaneShadow,
+                currentTimeMs = currentTimeMs,
+                actualSpeedPerMs = actualSpeedPerMs,
+                screenHeight = screenHeight
+            )
         }
 
-        // PASS 2: Vẽ Hàng 2 (Đè lên trên)
+        // PASS 2: Row 2 (lanes 8..15, drawn on top)
         for (i in 0 until MAX_TRAILS) {
             val trail = trailPool[i]
             if (!trail.isActive || trail.laneIndex < 8) continue
-            val shadowPaint = if (isGlobalShadowEnabled && isPerformanceShadow && isShadowEnabled2) shadowPaintRow2 else null
-            val lane = trail.laneIndex
-            if (perLaneTrail != null && lane < perLaneTrail.size) {
-                trailPaintRow2.color = perLaneTrail[lane]
-            }
-            val laneShadow = if (perLaneShadow != null && lane < perLaneShadow.size) {
-                perLaneShadow[lane]
-            } else rainShadowColor2
-            if (shadowPaint != null) {
-                val fakeColor = Color.argb(100, Color.red(laneShadow), Color.green(laneShadow), Color.blue(laneShadow))
-                if (fakeShadowColor2 != fakeColor) {
-                    fakeShadowColor2 = fakeColor
-                    shadowPaintRow2.color = fakeColor
-                }
-            }
-            configureLanePaint(trailPaintRow2, laneShadow, isShadowEnabled2, 1)
-            drawSingleTrail(canvas, trail, trailPaintRow2, fadePaintRow2, shadowPaint, currentTimeMs, actualSpeedPerMs, screenHeight)
+            drawTrailForRow(
+                canvas = canvas,
+                trail = trail,
+                row = 1,
+                trailPaint = trailPaintRow2,
+                fadePaint = fadePaintRow2,
+                perfShadowPaint = shadowPaintRow2,
+                fallbackTrail = rainColor2,
+                fallbackShadow = rainShadowColor2,
+                perLaneTrail = perLaneTrail,
+                perLaneShadow = perLaneShadow,
+                currentTimeMs = currentTimeMs,
+                actualSpeedPerMs = actualSpeedPerMs,
+                screenHeight = screenHeight
+            )
         }
 
         canvas.restore()
     }
 
-    private fun configureLanePaint(paint: Paint, shadowColor: Int, rowShadowEnabled: Boolean, row: Int) {
-        val useLayer = isGlobalShadowEnabled && !isPerformanceShadow && rowShadowEnabled && Color.alpha(shadowColor) > 0
-        // Include all inputs that affect the Paint's ShadowLayer. This is bounded to
-        // two entries, so advanced per-lane colors cannot cause unbounded allocations.
+    private fun drawTrailForRow(
+        canvas: Canvas,
+        trail: Trail,
+        row: Int,
+        trailPaint: Paint,
+        fadePaint: Paint,
+        perfShadowPaint: Paint,
+        fallbackTrail: Int,
+        fallbackShadow: Int,
+        perLaneTrail: IntArray?,
+        perLaneShadow: IntArray?,
+        currentTimeMs: Long,
+        actualSpeedPerMs: Float,
+        screenHeight: Float
+    ) {
+        val lane = trail.laneIndex
+        val trailColor = if (perLaneTrail != null && lane in perLaneTrail.indices) {
+            perLaneTrail[lane]
+        } else {
+            fallbackTrail
+        }
+        if (trailPaint.color != trailColor) {
+            trailPaint.color = trailColor
+        }
+
+        val laneShadow = if (perLaneShadow != null && lane in perLaneShadow.indices) {
+            perLaneShadow[lane]
+        } else {
+            fallbackShadow
+        }
+        val laneShadowAlpha = Color.alpha(laneShadow)
+        val laneHasShadow = isGlobalShadowEnabled && laneShadowAlpha > 0
+
+        val activePerfShadow = if (laneHasShadow && isPerformanceShadow) {
+            val glowAlpha = (laneShadowAlpha * 0.4f).toInt().coerceIn(1, 255)
+            val fakeColor = Color.argb(glowAlpha, Color.red(laneShadow), Color.green(laneShadow), Color.blue(laneShadow))
+            if (row == 0) {
+                if (fakeShadowColor1 != fakeColor) {
+                    fakeShadowColor1 = fakeColor
+                    perfShadowPaint.color = fakeColor
+                }
+            } else {
+                if (fakeShadowColor2 != fakeColor) {
+                    fakeShadowColor2 = fakeColor
+                    perfShadowPaint.color = fakeColor
+                }
+            }
+            perfShadowPaint
+        } else {
+            null
+        }
+
+        configureLanePaint(trailPaint, laneShadow, laneHasShadow, row)
+        drawSingleTrail(canvas, trail, trailPaint, fadePaint, activePerfShadow, currentTimeMs, actualSpeedPerMs, screenHeight)
+    }
+
+    private fun configureLanePaint(paint: Paint, shadowColor: Int, laneHasShadow: Boolean, row: Int) {
+        val useLayer = laneHasShadow && !isPerformanceShadow
         val key = if (useLayer) (shadowColor.toLong() shl 1) or 1L else 0L
         if (shadowCacheValid[row] && shadowCacheKey[row] == key) return
 
         if (useLayer) {
-            paint.setShadowLayer(20f, 0f, 0f, Color.argb(
-                (Color.alpha(shadowColor) * .7f).toInt(),
-                Color.red(shadowColor), Color.green(shadowColor), Color.blue(shadowColor)
-            ))
+            paint.setShadowLayer(
+                20f,
+                0f,
+                0f,
+                Color.argb(
+                    (Color.alpha(shadowColor) * 0.7f).toInt(),
+                    Color.red(shadowColor),
+                    Color.green(shadowColor),
+                    Color.blue(shadowColor)
+                )
+            )
         } else {
             paint.clearShadowLayer()
         }
@@ -227,8 +271,14 @@ class KeyTrailView @JvmOverloads constructor(
     }
 
     private fun drawSingleTrail(
-        canvas: Canvas, trail: Trail, paint: Paint, fadePaint: Paint, shadowPaint: Paint?,
-        currentTimeMs: Long, actualSpeedPerMs: Float, screenHeight: Float
+        canvas: Canvas,
+        trail: Trail,
+        paint: Paint,
+        fadePaint: Paint,
+        shadowPaint: Paint?,
+        currentTimeMs: Long,
+        actualSpeedPerMs: Float,
+        screenHeight: Float
     ) {
         val timeSincePressed = currentTimeMs - trail.timePressed
         val bottomY = if (trail.timeReleased == 0L) {
@@ -239,7 +289,6 @@ class KeyTrailView @JvmOverloads constructor(
         }
 
         val topY = screenHeight - (timeSincePressed * actualSpeedPerMs)
-
         if (bottomY <= 0f) {
             if (trail.isActive) {
                 trail.isActive = false
@@ -280,9 +329,6 @@ class KeyTrailView @JvmOverloads constructor(
         val fadeTopY = minOf(zeroAlphaY, fullAlphaY)
         val fadeBottomY = maxOf(zeroAlphaY, fullAlphaY)
         val fadeEnd = fadeBottomY.coerceAtLeast(fadeTopY + 0.001f)
-        val baseColor = paint.color
-        val transparent = Color.argb(0, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
-        val opaque = Color.argb(Color.alpha(baseColor), Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
 
         val solidTop = maxOf(visibleTop, fadeBottomY - 0.5f)
         if (visibleBottom > solidTop) {
@@ -292,19 +338,41 @@ class KeyTrailView @JvmOverloads constructor(
         val fadeDrawTop = maxOf(visibleTop, fadeTopY)
         val fadeDrawBottom = minOf(visibleBottom, fadeBottomY + 0.5f)
         if (fadeDrawBottom > fadeDrawTop) {
-            fadePaint.shader = LinearGradient(0f, fadeTopY, 0f, fadeEnd, transparent, opaque, Shader.TileMode.CLAMP)
+            val shader = getOrCreateFadeShader(trail.laneIndex, paint.color, fadeTopY, fadeEnd)
+            fadePaint.shader = shader
             canvas.drawRect(trail.x, fadeDrawTop, trail.x + trail.width, fadeDrawBottom, fadePaint)
             fadePaint.shader = null
         }
     }
 
-    // --- CÁC HÀM CẬP NHẬT MÀU VÀ ĐỔ BÓNG TỪ CONFIG ---
+    private fun getOrCreateFadeShader(
+        laneIndex: Int,
+        baseColor: Int,
+        fadeTopY: Float,
+        fadeEnd: Float
+    ): LinearGradient {
+        if (cachedFadeTopY != fadeTopY || cachedFadeEnd != fadeEnd) {
+            cachedFadeTopY = fadeTopY
+            cachedFadeEnd = fadeEnd
+            cachedFadeShaders.fill(null)
+        }
+        val slot = laneIndex.coerceIn(0, cachedFadeShaders.lastIndex)
+        val existing = cachedFadeShaders[slot]
+        if (existing != null && cachedFadeColors[slot] == baseColor) {
+            return existing
+        }
+        val transparent = Color.argb(0, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
+        val opaque = Color.argb(Color.alpha(baseColor), Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
+        val gradient = LinearGradient(0f, fadeTopY, 0f, fadeEnd, transparent, opaque, Shader.TileMode.CLAMP)
+        cachedFadeColors[slot] = baseColor
+        cachedFadeShaders[slot] = gradient
+        return gradient
+    }
 
     fun setShadowConfig(enableShadow: Boolean, performanceShadow: Boolean) {
         this.isGlobalShadowEnabled = enableShadow
         this.isPerformanceShadow = performanceShadow
-        updatePaintsRow1()
-        updatePaintsRow2()
+        shadowCacheValid.fill(false)
         invalidate()
     }
 
@@ -321,67 +389,62 @@ class KeyTrailView @JvmOverloads constructor(
     fun setThemeColors(color: Int, shadowColor: Int) {
         this.rainColor1 = color
         this.rainShadowColor1 = shadowColor
-        this.isShadowEnabled1 = Color.alpha(shadowColor) > 0
-        updatePaintsRow1()
+        trailPaintRow1.color = color
+        shadowCacheValid[0] = false
         invalidate()
     }
 
     fun setAdvancedColors(colors: Array<ThemeColorSet>?) {
-        advancedColors = colors
-        advancedTrailColors = colors?.map { Color.parseColor(it.trail) }?.toIntArray()
-        advancedShadowColors = colors?.map { Color.parseColor(it.shadow) }?.toIntArray()
+        advancedTrailColors = colors?.let { arr ->
+            IntArray(arr.size) { i -> ThemeColorSet.parseOrDefault(arr[i].trail, Color.WHITE) }
+        }
+        advancedShadowColors = colors?.let { arr ->
+            IntArray(arr.size) { i -> ThemeColorSet.parseOrDefault(arr[i].shadow, Color.TRANSPARENT) }
+        }
+        shadowCacheValid.fill(false)
+        cachedFadeShaders.fill(null)
         invalidate()
     }
 
     fun setRow2ThemeColors(color: Int, shadowColor: Int) {
         this.rainColor2 = color
         this.rainShadowColor2 = shadowColor
-        this.isShadowEnabled2 = Color.alpha(shadowColor) > 0
-        updatePaintsRow2()
+        trailPaintRow2.color = color
+        shadowCacheValid[1] = false
         invalidate()
     }
 
-    private fun updatePaintsRow1() {
-        trailPaintRow1.color = Color.rgb(Color.red(rainColor1), Color.green(rainColor1), Color.blue(rainColor1))
-        fakeShadowColor1 = Color.argb(100, Color.red(rainShadowColor1), Color.green(rainShadowColor1), Color.blue(rainShadowColor1))
-        shadowPaintRow1.color = fakeShadowColor1
-    }
-
-    private fun updatePaintsRow2() {
-        trailPaintRow2.color = Color.rgb(Color.red(rainColor2), Color.green(rainColor2), Color.blue(rainColor2))
-        fakeShadowColor2 = Color.argb(100, Color.red(rainShadowColor2), Color.green(rainShadowColor2), Color.blue(rainShadowColor2))
-        shadowPaintRow2.color = fakeShadowColor2
-    }
-
-    // --- CÁC HÀM CƠ BẢN CÒN LẠI ---
-
     fun addTrail(laneIndex: Int, x: Float, width: Float, pressTime: Long): Trail? {
-        // Do not allocate/use a pooled Trail while keyrain is disabled. In
-        // particular, this prevents a caller from starting a callback loop for
-        // a view that is detached or hidden.
         if (!isAttachedToWindow || !isShown) return null
 
+        var target: Trail? = null
         for (i in 0 until MAX_TRAILS) {
-            val trail = trailPool[i]
-            if (!trail.isActive) {
-                trail.reset(laneIndex, x, width, pressTime)
-                activeTrailCount++
-                if (!isRendering) {
-                    isRendering = true
-                    Choreographer.getInstance().postFrameCallback(frameCallback)
+            if (!trailPool[i].isActive) {
+                target = trailPool[i]
+                break
+            }
+        }
+        if (target == null) {
+            // Pool saturated: recycle the oldest already-released trail rather than dropping input.
+            var oldestTime = Long.MAX_VALUE
+            for (i in 0 until MAX_TRAILS) {
+                val t = trailPool[i]
+                if (t.timeReleased > 0L && t.timeReleased < oldestTime) {
+                    oldestTime = t.timeReleased
+                    target = t
                 }
-                return trail
             }
+            if (target == null) return null
+            activeTrailCount--
         }
-        return null
-    }
 
-    fun releaseLane(laneIndex: Int, releaseTime: Long) {
-        for (i in 0 until MAX_TRAILS) {
-            if (trailPool[i].isActive && trailPool[i].laneIndex == laneIndex && trailPool[i].timeReleased == 0L) {
-                trailPool[i].timeReleased = releaseTime
-            }
+        target.reset(laneIndex, x, width, pressTime)
+        activeTrailCount++
+        if (!isRendering) {
+            isRendering = true
+            Choreographer.getInstance().postFrameCallback(frameCallback)
         }
+        return target
     }
 
     fun releaseTrail(trail: Trail?, releaseTime: Long) {
@@ -402,5 +465,7 @@ class KeyTrailView @JvmOverloads constructor(
     fun setParameters(speed: Float, limit: Float) {
         this.trailSpeed = speed
         this.trailLimit = limit
+        cachedFadeShaders.fill(null)
+        invalidate()
     }
 }

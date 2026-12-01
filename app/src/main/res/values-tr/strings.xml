@@ -66,7 +66,7 @@
     <string name="section_key">1. TUŞ</string>
     <string name="pos_x_label">X konumu: %d</string>
     <string name="pos_y_label">Y konumu: %d</string>
-    <string name="scale_label">Ölçek: %.1f</string>
+    <string name="scale_label">Ölçek: %.2f</string>
     <string name="key_width_label">Tuş genişliği: %d</string>
     <string name="key_height_label">Tuş yüksekliği: %d</string>
     <string name="spacing_label">Aralık: %d</string>
@@ -102,7 +102,7 @@
     <string name="color_a">A</string>
     <string name="color_ok">Kaydet</string>
     <string name="color_cancel">İptal</string>
-    <string name="speed_label">Hız: %.1f</string>
+    <string name="speed_label">Hız: %.2f</string>
     <string name="limit_label">Uçuş sınırı: %d</string>
     <string name="reset">Sıfırla</string>
     <string name="save_preset">Kaydet</string>
@@ -270,4 +270,14 @@
     <string name="hitbox_auto_right_hand">SAĞ EL</string>
     <string name="hitbox_auto_drag_hint">Çizgiyi sola veya sağa sürükleyin</string>
     <string name="hitbox_auto_preview_description">Sol ve sağ el alanlarının önizlemesi</string>
+    <string name="auto_apps_usage_step_title">①  Kullanım Verilerine Erişim</string>
+    <string name="auto_apps_usage_denied_title">①  İzin Verilmedi</string>
+    <string name="mapping_clear">Temizle</string>
+    <string name="mapping_duplicate_reassigned">%1$s tuşu Tuş %2$d üzerinden taşındı</string>
+    <string name="theme_preset_empty">Bu özel hazır ayarda henüz kayıtlı veri yok</string>
+    <string name="theme_summary_basic">Temel · Tema düzenleyiciyi açmak için dokunun</string>
+    <string name="theme_summary_advanced">Gelişmiş (%1$d tuş) · Tema düzenleyiciyi açmak için dokunun</string>
+    <string name="update_up_to_date">En son sürümü kullanıyorsunuz (%s)</string>
+    <string name="update_check_failed">Güncellemeler kontrol edilemedi</string>
+    <string name="update_install_permission_required">Güncellemek için bilinmeyen uygulamaları yüklemeye izin verin</string>
 </resources>

@@ -11,75 +11,12 @@
     <com.quyetgd.keyvieweroverlay.KeyTrailView
         android:id="@+id/keyTrailView"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="wrap_content" />
 
-    <LinearLayout
-        android:id="@+id/keysContainer"
+    <FrameLayout
+        android:id="@+id/keysWorkspace"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:clipChildren="false"
-        android:clipToPadding="false"
-        android:orientation="horizontal" />
-
-    <LinearLayout
-        android:id="@+id/bottomCountersContainer"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:clipChildren="false"
-        android:orientation="horizontal">
-
-        <RelativeLayout
-            android:id="@+id/kpsContainer"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:paddingStart="12dp"
-            android:paddingTop="6dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="6dp">
-
-            <TextView
-                android:id="@+id/tvKpsLabel"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_alignParentStart="true"
-                android:layout_centerVertical="true"
-                android:text="@string/kps_label" />
-
-            <TextView
-                android:id="@+id/tvKpsValue"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_alignParentEnd="true"
-                android:layout_centerVertical="true"
-                android:text="@string/counter_zero" />
-        </RelativeLayout>
-
-        <RelativeLayout
-            android:id="@+id/totalContainer"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:paddingStart="12dp"
-            android:paddingTop="6dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="6dp">
-
-            <TextView
-                android:id="@+id/tvTotalLabel"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_alignParentStart="true"
-                android:layout_centerVertical="true"
-                android:text="@string/total_label" />
-
-            <TextView
-                android:id="@+id/tvTotalValue"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_alignParentEnd="true"
-                android:layout_centerVertical="true"
-                android:text="@string/counter_zero" />
-        </RelativeLayout>
-    </LinearLayout>
+        android:clipToPadding="false" />
 </LinearLayout>
