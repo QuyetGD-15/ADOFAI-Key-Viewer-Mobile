@@ -140,4 +140,23 @@
     <string name="config_panel_hide">設定パネルを隠す</string>
     <string name="config_panel_flip">パネル位置を左右切替</string>
     <string name="config_drag_hint">端や角の付近にドラッグすると自動でスナップします</string>
+
+    <!-- UwU KeyViewer -->
+    <string name="kv_display_switches_title">表示する KeyViewer</string>
+    <string name="kv_original_switch">元の KeyViewer</string>
+    <string name="kv_uwu_switch">UwU keyviewer</string>
+    <string name="kv_require_one_enabled">少なくとも1つの KeyViewer を有効にする必要があります</string>
+    <string name="kv_original_group_title">元の KeyViewer</string>
+    <string name="kv_backdrop_section">配置ガイドと背景画像</string>
+    <string name="uwu_section_title">UwU keyviewer</string>
+    <string name="uwu_character_label">キャラクター</string>
+    <string name="uwu_character_line">Line</string>
+    <string name="uwu_character_cat">Bongo Cat</string>
+    <string name="uwu_flip_horizontal">左右反転</string>
+    <string name="uwu_hide_table">テーブルを隠す</string>
+    <string name="uwu_background_color">背景色</string>
+    <string name="uwu_bg_transparent">透明</string>
+    <string name="uwu_bg_clear">削除</string>
+    <string name="uwu_bg_picker_title">UwU 背景色</string>
+    <string name="uwu_drag_hint">UwUをドラッグして配置、または鍵盤をタップしてテスト</string>
 </resources>

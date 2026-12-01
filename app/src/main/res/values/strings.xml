@@ -296,4 +296,23 @@
     <string name="config_panel_hide">Ẩn bảng cài đặt</string>
     <string name="config_panel_flip">Đổi bên trái/phải</string>
     <string name="config_drag_hint">Kéo KeyViewer vào rìa hoặc góc khung để tự động hút dính</string>
+
+    <!-- UwU KeyViewer -->
+    <string name="kv_display_switches_title">Hiển thị KeyViewer</string>
+    <string name="kv_original_switch">KeyViewer gốc</string>
+    <string name="kv_uwu_switch">UwU keyviewer</string>
+    <string name="kv_require_one_enabled">Phải bật ít nhất một KeyViewer</string>
+    <string name="kv_original_group_title">KeyViewer gốc</string>
+    <string name="kv_backdrop_section">Khung căn chỉnh &amp; Ảnh nền</string>
+    <string name="uwu_section_title">UwU keyviewer</string>
+    <string name="uwu_character_label">Chọn nhân vật</string>
+    <string name="uwu_character_line">Line</string>
+    <string name="uwu_character_cat">Bongo Cat</string>
+    <string name="uwu_flip_horizontal">Lật ngang</string>
+    <string name="uwu_hide_table">Ẩn bàn</string>
+    <string name="uwu_background_color">Màu nền</string>
+    <string name="uwu_bg_transparent">Trong suốt</string>
+    <string name="uwu_bg_clear">Xóa</string>
+    <string name="uwu_bg_picker_title">Chọn màu nền UwU</string>
+    <string name="uwu_drag_hint">Kéo UwU để đặt vị trí, hoặc chạm phím đàn để thử</string>
 </resources>

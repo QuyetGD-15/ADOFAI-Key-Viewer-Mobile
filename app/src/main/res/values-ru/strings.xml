@@ -47,4 +47,21 @@
     <string name="config_panel_hide">Скрыть панель</string>
     <string name="config_panel_flip">Переключить сторону</string>
     <string name="config_drag_hint">Перетащите KeyViewer к краям или углам рамки для прилипания</string>
+    <string name="kv_display_switches_title">Активные KeyViewer</string>
+    <string name="kv_original_switch">Оригинальный KeyViewer</string>
+    <string name="kv_uwu_switch">UwU keyviewer</string>
+    <string name="kv_require_one_enabled">Хотя бы один KeyViewer должен быть включён</string>
+    <string name="kv_original_group_title">Оригинальный KeyViewer</string>
+    <string name="kv_backdrop_section">Рамка выравнивания и фон</string>
+    <string name="uwu_section_title">UwU keyviewer</string>
+    <string name="uwu_character_label">Персонаж</string>
+    <string name="uwu_character_line">Line</string>
+    <string name="uwu_character_cat">Bongo Cat</string>
+    <string name="uwu_flip_horizontal">Отразить по горизонтали</string>
+    <string name="uwu_hide_table">Скрыть стол</string>
+    <string name="uwu_background_color">Цвет фона</string>
+    <string name="uwu_bg_transparent">Прозрачный</string>
+    <string name="uwu_bg_clear">Убрать</string>
+    <string name="uwu_bg_picker_title">Цвет фона UwU</string>
+    <string name="uwu_drag_hint">Перетащите UwU для позиционирования или нажмите на клавиши</string>
 </resources>

@@ -296,4 +296,23 @@
     <string name="config_panel_hide">隐藏面板</string>
     <string name="config_panel_flip">切换左右侧</string>
     <string name="config_drag_hint">拖动 KeyViewer 到参考框边缘或角落可自动吸附对齐</string>
+
+    <!-- UwU KeyViewer -->
+    <string name="kv_display_switches_title">显示的 KeyViewer</string>
+    <string name="kv_original_switch">原版 KeyViewer</string>
+    <string name="kv_uwu_switch">UwU keyviewer</string>
+    <string name="kv_require_one_enabled">必须至少开启一个 KeyViewer</string>
+    <string name="kv_original_group_title">原版 KeyViewer</string>
+    <string name="kv_backdrop_section">对齐参考框与背景图</string>
+    <string name="uwu_section_title">UwU keyviewer</string>
+    <string name="uwu_character_label">选择角色</string>
+    <string name="uwu_character_line">Line</string>
+    <string name="uwu_character_cat">Bongo Cat</string>
+    <string name="uwu_flip_horizontal">水平翻转</string>
+    <string name="uwu_hide_table">隐藏桌面</string>
+    <string name="uwu_background_color">背景颜色</string>
+    <string name="uwu_bg_transparent">透明</string>
+    <string name="uwu_bg_clear">清除</string>
+    <string name="uwu_bg_picker_title">UwU 背景颜色</string>
+    <string name="uwu_drag_hint">拖动 UwU 调整位置，或点击琴键测试效果</string>
 </resources>

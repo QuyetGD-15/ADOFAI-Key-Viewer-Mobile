@@ -296,4 +296,23 @@
     <string name="config_panel_hide">Paneli gizle</string>
     <string name="config_panel_flip">Panel tarafını değiştir</string>
     <string name="config_drag_hint">Otomatik yapışması için çerçeve kenarlarına veya köşelerine sürükleyin</string>
+
+    <!-- UwU KeyViewer -->
+    <string name="kv_display_switches_title">Etkin KeyViewer\'lar</string>
+    <string name="kv_original_switch">Orijinal KeyViewer</string>
+    <string name="kv_uwu_switch">UwU keyviewer</string>
+    <string name="kv_require_one_enabled">En az bir KeyViewer açık kalmalıdır</string>
+    <string name="kv_original_group_title">Orijinal KeyViewer</string>
+    <string name="kv_backdrop_section">Hizalama Çerçevesi ve Arka Plan</string>
+    <string name="uwu_section_title">UwU keyviewer</string>
+    <string name="uwu_character_label">Karakter</string>
+    <string name="uwu_character_line">Line</string>
+    <string name="uwu_character_cat">Bongo Cat</string>
+    <string name="uwu_flip_horizontal">Yatay çevir</string>
+    <string name="uwu_hide_table">Masayı gizle</string>
+    <string name="uwu_background_color">Arka plan rengi</string>
+    <string name="uwu_bg_transparent">Şeffaf</string>
+    <string name="uwu_bg_clear">Temizle</string>
+    <string name="uwu_bg_picker_title">UwU Arka Plan Rengi</string>
+    <string name="uwu_drag_hint">Konumlandırmak için UwU\'yu sürükleyin veya tuşlara dokunun</string>
 </resources>

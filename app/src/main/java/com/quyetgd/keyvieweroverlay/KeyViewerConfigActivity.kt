@@ -29,16 +29,22 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.slider.Slider
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.quyetgd.keyvieweroverlay.data.KeyViewerPreferences
 import com.quyetgd.keyvieweroverlay.data.KeyViewerSettings
+import com.quyetgd.keyvieweroverlay.data.UwuCharacter
+import com.quyetgd.keyvieweroverlay.data.UwuViewerSettings
 import com.quyetgd.keyvieweroverlay.overlay.KeyViewerRenderer
 import com.quyetgd.keyvieweroverlay.ui.AlignmentCanvasView
 import com.quyetgd.keyvieweroverlay.ui.AspectRatioPreset
+import com.quyetgd.keyvieweroverlay.ui.ColorPickerDialog
 import com.quyetgd.keyvieweroverlay.ui.ConfigBackgroundLoader
 import com.quyetgd.keyvieweroverlay.ui.ViewerAlignmentMath
 import com.quyetgd.keyvieweroverlay.ui.suppressCrossOrientationTransition
+import com.quyetgd.keyvieweroverlay.uwu.UwUKeyViewerView
+import com.quyetgd.keyvieweroverlay.uwu.UwuKeyMapper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -50,10 +56,32 @@ class KeyViewerConfigActivity : AppCompatActivity() {
 
     private lateinit var configRoot: FrameLayout
     private lateinit var alignmentCanvas: AlignmentCanvasView
+    private lateinit var uwuPreview: UwUKeyViewerView
     private lateinit var viewerContainer: FrameLayout
     private lateinit var panelContainer: FrameLayout
     private lateinit var btnShowPanel: MaterialButton
     private lateinit var renderer: KeyViewerRenderer
+
+    private lateinit var swEnableOriginal: SwitchMaterial
+    private lateinit var swEnableUwu: SwitchMaterial
+    private lateinit var cardUwuSection: View
+    private lateinit var groupOriginalSettings: View
+    private lateinit var cardCharLine: MaterialCardView
+    private lateinit var cardCharCat: MaterialCardView
+    private lateinit var tvCharLine: TextView
+    private lateinit var tvCharCat: TextView
+    private lateinit var tvUwuPosXLabel: TextView
+    private lateinit var tvUwuPosYLabel: TextView
+    private lateinit var tvUwuScaleLabel: TextView
+    private lateinit var seekUwuPosX: Slider
+    private lateinit var seekUwuPosY: Slider
+    private lateinit var seekUwuScale: Slider
+    private lateinit var swUwuFlipHorizontal: SwitchMaterial
+    private lateinit var swUwuHideTable: SwitchMaterial
+    private lateinit var btnUwuBgColor: View
+    private lateinit var viewUwuBgColorSwatch: MaterialCardView
+    private lateinit var tvUwuBgColorHex: TextView
+    private lateinit var btnClearUwuBgColor: View
 
     private lateinit var tvPosXLabel: TextView
     private lateinit var tvPosYLabel: TextView
@@ -85,6 +113,7 @@ class KeyViewerConfigActivity : AppCompatActivity() {
     private lateinit var seekBgOpacity: Slider
 
     private lateinit var workingSettings: KeyViewerSettings
+    private lateinit var workingUwuSettings: UwuViewerSettings
     private var keyMode = KeyViewerPreferences.DEFAULT_KEY_MODE
     private var inputSource = KeyViewerPreferences.INPUT_TOUCH
     private var aspectPreset = AspectRatioPreset.DEVICE
@@ -98,6 +127,7 @@ class KeyViewerConfigActivity : AppCompatActivity() {
     private var lastCutoutBottom = 0
     private var suppressSliderCallbacks = false
     private var suppressAspectCallback = false
+    private var suppressViewerToggleCallbacks = false
 
     private val themeEditorLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -147,6 +177,12 @@ class KeyViewerConfigActivity : AppCompatActivity() {
             viewerY = loaded.viewerY.coerceIn(0f, screenHeightPx)
         )
 
+        val loadedUwu = KeyViewerPreferences.readUwuSettings(prefs)
+        workingUwuSettings = loadedUwu.copy(
+            x = loadedUwu.x.coerceIn(0f, screenWidthPx),
+            y = loadedUwu.y.coerceIn(0f, screenHeightPx)
+        )
+
         initViews()
         loadSavedBackgroundAsync()
         syncControlsFromSettings()
@@ -154,6 +190,7 @@ class KeyViewerConfigActivity : AppCompatActivity() {
 
         viewerContainer.post {
             rebuildPreview()
+            applyUwuPreviewTransform()
         }
     }
 
@@ -168,6 +205,9 @@ class KeyViewerConfigActivity : AppCompatActivity() {
     private fun initViews() {
         configRoot = findViewById(R.id.config_root)
         alignmentCanvas = findViewById(R.id.alignmentCanvas)
+        uwuPreview = findViewById(R.id.uwuPreview)
+        uwuPreview.pivotX = 0f
+        uwuPreview.pivotY = 0f
         viewerContainer = findViewById(R.id.viewerContainer)
         viewerContainer.pivotX = 0f
         viewerContainer.pivotY = 0f
@@ -179,6 +219,27 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         }
         val workspace = findViewById<FrameLayout>(R.id.keysWorkspace)
         renderer = KeyViewerRenderer(this, findViewById(R.id.overlay_root), trailView, workspace)
+
+        swEnableOriginal = findViewById(R.id.swEnableOriginal)
+        swEnableUwu = findViewById(R.id.swEnableUwu)
+        cardUwuSection = findViewById(R.id.cardUwuSection)
+        groupOriginalSettings = findViewById(R.id.groupOriginalSettings)
+        cardCharLine = findViewById(R.id.cardCharLine)
+        cardCharCat = findViewById(R.id.cardCharCat)
+        tvCharLine = findViewById(R.id.tvCharLine)
+        tvCharCat = findViewById(R.id.tvCharCat)
+        tvUwuPosXLabel = findViewById(R.id.tvUwuPosXLabel)
+        tvUwuPosYLabel = findViewById(R.id.tvUwuPosYLabel)
+        tvUwuScaleLabel = findViewById(R.id.tvUwuScaleLabel)
+        seekUwuPosX = findViewById(R.id.seekUwuPosX)
+        seekUwuPosY = findViewById(R.id.seekUwuPosY)
+        seekUwuScale = findViewById(R.id.seekUwuScale)
+        swUwuFlipHorizontal = findViewById(R.id.swUwuFlipHorizontal)
+        swUwuHideTable = findViewById(R.id.swUwuHideTable)
+        btnUwuBgColor = findViewById(R.id.btnUwuBgColor)
+        viewUwuBgColorSwatch = findViewById(R.id.viewUwuBgColorSwatch)
+        tvUwuBgColorHex = findViewById(R.id.tvUwuBgColorHex)
+        btnClearUwuBgColor = findViewById(R.id.btnClearUwuBgColor)
 
         tvPosXLabel = findViewById(R.id.tvPosXLabel)
         tvPosYLabel = findViewById(R.id.tvPosYLabel)
@@ -213,6 +274,10 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         seekPosX.valueTo = screenWidthPx
         seekPosY.valueFrom = 0f
         seekPosY.valueTo = screenHeightPx
+        seekUwuPosX.valueFrom = 0f
+        seekUwuPosX.valueTo = screenWidthPx
+        seekUwuPosY.valueFrom = 0f
+        seekUwuPosY.valueTo = screenHeightPx
         seekKeySpacing.valueTo = 20f
 
         alignmentCanvas.setBackgroundOpacity(bgOpacityPercent / 100f)
@@ -239,6 +304,11 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(configRoot)
 
         setupCollapsibleSection(
+            findViewById(R.id.tvSectionUwuHeader),
+            findViewById(R.id.sectionUwuContentLayout),
+            defaultExpanded = true
+        )
+        setupCollapsibleSection(
             findViewById(R.id.tvSectionAlignHeader),
             findViewById(R.id.sectionAlignContentLayout),
             defaultExpanded = true
@@ -253,19 +323,37 @@ class KeyViewerConfigActivity : AppCompatActivity() {
             findViewById(R.id.section2ContentLayout),
             defaultExpanded = false
         )
+        setupCollapsibleSection(
+            findViewById(R.id.tvSectionBackdropHeader),
+            findViewById(R.id.sectionBackdropContentLayout),
+            defaultExpanded = false
+        )
     }
 
     private fun updatePositionSliderBounds() {
         suppressSliderCallbacks = true
-        seekPosX.valueTo = screenWidthPx.coerceAtLeast(1f)
-        seekPosY.valueTo = screenHeightPx.coerceAtLeast(1f)
-        val clampedX = workingSettings.viewerX.coerceIn(0f, seekPosX.valueTo)
-        val clampedY = workingSettings.viewerY.coerceIn(0f, seekPosY.valueTo)
+        val maxW = screenWidthPx.coerceAtLeast(1f)
+        val maxH = screenHeightPx.coerceAtLeast(1f)
+        seekPosX.valueTo = maxW
+        seekPosY.valueTo = maxH
+        seekUwuPosX.valueTo = maxW
+        seekUwuPosY.valueTo = maxH
+
+        val clampedX = workingSettings.viewerX.coerceIn(0f, maxW)
+        val clampedY = workingSettings.viewerY.coerceIn(0f, maxH)
         workingSettings = workingSettings.copy(viewerX = clampedX, viewerY = clampedY)
         seekPosX.value = clampedX
         seekPosY.value = clampedY
+
+        val clampedUwuX = workingUwuSettings.x.coerceIn(0f, maxW)
+        val clampedUwuY = workingUwuSettings.y.coerceIn(0f, maxH)
+        workingUwuSettings = workingUwuSettings.copy(x = clampedUwuX, y = clampedUwuY)
+        seekUwuPosX.value = clampedUwuX
+        seekUwuPosY.value = clampedUwuY
+
         suppressSliderCallbacks = false
         applyPreviewTransform()
+        applyUwuPreviewTransform()
         updateLabels()
     }
 
@@ -325,6 +413,31 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         }
     }
 
+    private fun styleCharacterCards() {
+        val isLine = workingUwuSettings.character == UwuCharacter.LINE
+        applyCharacterCardStyle(cardCharLine, tvCharLine, selected = isLine)
+        applyCharacterCardStyle(cardCharCat, tvCharCat, selected = !isLine)
+    }
+
+    private fun applyCharacterCardStyle(card: MaterialCardView, label: TextView, selected: Boolean) {
+        card.setCardBackgroundColor(if (selected) 0xFF35285A.toInt() else 0xFF1A1A23.toInt())
+        card.strokeColor = if (selected) 0xFFA78BFA.toInt() else 0xFF3E3E50.toInt()
+        card.strokeWidth = dp(if (selected) 2 else 1)
+        label.setTextColor(if (selected) Color.WHITE else 0xFFD1D5DB.toInt())
+    }
+
+    private fun syncViewerModeVisibility() {
+        val origOn = workingUwuSettings.originalEnabled
+        val uwuOn = workingUwuSettings.uwuEnabled
+        viewerContainer.visibility = if (origOn) View.VISIBLE else View.GONE
+        groupOriginalSettings.visibility = if (origOn) View.VISIBLE else View.GONE
+        uwuPreview.visibility = if (uwuOn) View.VISIBLE else View.GONE
+        cardUwuSection.visibility = if (uwuOn) View.VISIBLE else View.GONE
+        if (!uwuOn) {
+            uwuPreview.releaseAll()
+        }
+    }
+
     private fun setupCollapsibleSection(header: TextView, content: View, defaultExpanded: Boolean) {
         val baseTitle = header.text.toString().replace("▼ ", "").replace("▶ ", "").trim()
         var expanded = defaultExpanded
@@ -341,6 +454,16 @@ class KeyViewerConfigActivity : AppCompatActivity() {
 
     private fun syncControlsFromSettings() {
         suppressSliderCallbacks = true
+        suppressViewerToggleCallbacks = true
+
+        swEnableOriginal.isChecked = workingUwuSettings.originalEnabled
+        swEnableUwu.isChecked = workingUwuSettings.uwuEnabled
+        seekUwuPosX.value = workingUwuSettings.x.coerceIn(seekUwuPosX.valueFrom, seekUwuPosX.valueTo)
+        seekUwuPosY.value = workingUwuSettings.y.coerceIn(seekUwuPosY.valueFrom, seekUwuPosY.valueTo)
+        seekUwuScale.value = (workingUwuSettings.scale * 100f).coerceIn(seekUwuScale.valueFrom, seekUwuScale.valueTo)
+        swUwuFlipHorizontal.isChecked = workingUwuSettings.flipHorizontal
+        swUwuHideTable.isChecked = workingUwuSettings.hideTable
+
         seekPosX.value = workingSettings.viewerX.coerceIn(seekPosX.valueFrom, seekPosX.valueTo)
         seekPosY.value = workingSettings.viewerY.coerceIn(seekPosY.valueFrom, seekPosY.valueTo)
         seekScale.value = (workingSettings.viewerScale * 100f).coerceIn(seekScale.valueFrom, seekScale.valueTo)
@@ -355,15 +478,36 @@ class KeyViewerConfigActivity : AppCompatActivity() {
             .coerceIn(seekCornerRadius.valueFrom, seekCornerRadius.valueTo)
         swEnableKeyRain.isChecked = workingSettings.keyRainEnabled
         seekBgOpacity.value = bgOpacityPercent.toFloat().coerceIn(seekBgOpacity.valueFrom, seekBgOpacity.valueTo)
+
+        suppressViewerToggleCallbacks = false
         suppressSliderCallbacks = false
+
+        styleCharacterCards()
+        updateUwuBgColorUi()
+        syncViewerModeVisibility()
         syncAspectToggleSelection()
         updateLabels()
+    }
+
+    private fun updateUwuBgColorUi() {
+        val color = workingUwuSettings.backgroundColor
+        val alpha = Color.alpha(color)
+        viewUwuBgColorSwatch.setCardBackgroundColor(color)
+        tvUwuBgColorHex.text = if (alpha == 0) {
+            getString(R.string.uwu_bg_transparent)
+        } else {
+            String.format(Locale.US, "#%08X", color)
+        }
+        btnClearUwuBgColor.visibility = if (alpha == 0) View.GONE else View.VISIBLE
     }
 
     private fun setupListeners() {
         seekPosX.setLabelFormatter { value -> value.toInt().toString() }
         seekPosY.setLabelFormatter { value -> value.toInt().toString() }
         seekScale.setLabelFormatter { value -> String.format(Locale.US, "%.2f", value / 100f) }
+        seekUwuPosX.setLabelFormatter { value -> value.toInt().toString() }
+        seekUwuPosY.setLabelFormatter { value -> value.toInt().toString() }
+        seekUwuScale.setLabelFormatter { value -> String.format(Locale.US, "%.2f", value / 100f) }
         seekSpeed.setLabelFormatter { value -> String.format(Locale.US, "%.2f", value / 100f) }
         seekLimit.setLabelFormatter { value -> (value.toInt() + KeyViewerPreferences.MIN_TRAIL_LIMIT_DP).toString() }
         seekKeySpacing.setLabelFormatter { value -> value.toInt().toString() }
@@ -382,6 +526,93 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         btnShowPanel.setOnClickListener {
             btnShowPanel.visibility = View.GONE
             panelContainer.visibility = View.VISIBLE
+        }
+
+        swEnableOriginal.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressViewerToggleCallbacks) return@setOnCheckedChangeListener
+            if (!isChecked && !workingUwuSettings.uwuEnabled) {
+                suppressViewerToggleCallbacks = true
+                swEnableOriginal.isChecked = true
+                suppressViewerToggleCallbacks = false
+                Toast.makeText(this, R.string.kv_require_one_enabled, Toast.LENGTH_SHORT).show()
+                return@setOnCheckedChangeListener
+            }
+            workingUwuSettings = workingUwuSettings.copy(originalEnabled = isChecked)
+            syncViewerModeVisibility()
+            applyPreviewTransform()
+        }
+
+        swEnableUwu.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressViewerToggleCallbacks) return@setOnCheckedChangeListener
+            if (!isChecked && !workingUwuSettings.originalEnabled) {
+                suppressViewerToggleCallbacks = true
+                swEnableUwu.isChecked = true
+                suppressViewerToggleCallbacks = false
+                Toast.makeText(this, R.string.kv_require_one_enabled, Toast.LENGTH_SHORT).show()
+                return@setOnCheckedChangeListener
+            }
+            workingUwuSettings = workingUwuSettings.copy(uwuEnabled = isChecked)
+            syncViewerModeVisibility()
+            applyUwuPreviewTransform()
+        }
+
+        cardCharLine.setOnClickListener { selectUwuCharacter(UwuCharacter.LINE) }
+        cardCharCat.setOnClickListener { selectUwuCharacter(UwuCharacter.CAT) }
+
+        seekUwuPosX.addOnChangeListener { _, value, fromUser ->
+            if (!fromUser || suppressSliderCallbacks) return@addOnChangeListener
+            workingUwuSettings = workingUwuSettings.copy(x = value.coerceIn(0f, screenWidthPx))
+            applyUwuPreviewTransform()
+            updateLabels()
+        }
+
+        seekUwuPosY.addOnChangeListener { _, value, fromUser ->
+            if (!fromUser || suppressSliderCallbacks) return@addOnChangeListener
+            workingUwuSettings = workingUwuSettings.copy(y = value.coerceIn(0f, screenHeightPx))
+            applyUwuPreviewTransform()
+            updateLabels()
+        }
+
+        seekUwuScale.addOnChangeListener { _, value, fromUser ->
+            if (!fromUser || suppressSliderCallbacks) return@addOnChangeListener
+            val scale = (value / 100f).coerceIn(KeyViewerPreferences.MIN_UWU_SCALE, KeyViewerPreferences.MAX_UWU_SCALE)
+            workingUwuSettings = workingUwuSettings.copy(scale = scale)
+            applyUwuPreviewTransform()
+            updateLabels()
+        }
+
+        swUwuFlipHorizontal.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressSliderCallbacks) return@setOnCheckedChangeListener
+            workingUwuSettings = workingUwuSettings.copy(flipHorizontal = isChecked)
+            applyUwuPreviewTransform()
+        }
+
+        swUwuHideTable.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressSliderCallbacks) return@setOnCheckedChangeListener
+            workingUwuSettings = workingUwuSettings.copy(hideTable = isChecked)
+            applyUwuPreviewTransform()
+        }
+
+        btnUwuBgColor.setOnClickListener {
+            val currentColor = workingUwuSettings.backgroundColor
+            val pickerInitial = if (Color.alpha(currentColor) == 0) Color.BLACK else currentColor
+            ColorPickerDialog.show(
+                context = this,
+                title = getString(R.string.uwu_bg_picker_title),
+                initialColor = pickerInitial
+            ) { selectedColor ->
+                workingUwuSettings = workingUwuSettings.copy(backgroundColor = selectedColor)
+                updateUwuBgColorUi()
+                applyUwuPreviewTransform()
+            }
+        }
+
+        btnClearUwuBgColor.setOnClickListener {
+            workingUwuSettings = workingUwuSettings.copy(
+                backgroundColor = KeyViewerPreferences.DEFAULT_UWU_BACKGROUND_COLOR
+            )
+            updateUwuBgColorUi()
+            applyUwuPreviewTransform()
         }
 
         seekPosX.addOnChangeListener { _, value, fromUser ->
@@ -477,6 +708,7 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         }
 
         setupPreviewDragAndTapTest()
+        setupUwuDragAndTapTest()
 
         findViewById<Button>(R.id.btnSaveViewer).setOnClickListener { saveAndExit() }
         findViewById<Button>(R.id.btnResetViewer).setOnClickListener { resetToDefault() }
@@ -489,8 +721,101 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         }
     }
 
-    @SuppressLint("ClickableViewAccessibility")
+    private fun selectUwuCharacter(character: UwuCharacter) {
+        if (workingUwuSettings.character == character) return
+        workingUwuSettings = workingUwuSettings.copy(character = character)
+        styleCharacterCards()
+        applyUwuPreviewTransform()
+    }
+
     private fun setupPreviewDragAndTapTest() {
+        attachDraggableAlignmentPreview(
+            targetView = viewerContainer,
+            getPosition = { workingSettings.viewerX to workingSettings.viewerY },
+            getScaledSize = {
+                val naturalW = (viewerContainer.width.takeIf { it > 0 } ?: renderer.naturalWidth).toFloat()
+                val naturalH = (viewerContainer.height.takeIf { it > 0 } ?: renderer.naturalHeight).toFloat()
+                (naturalW * workingSettings.viewerScale) to (naturalH * workingSettings.viewerScale)
+            },
+            onPositionChanged = { newX, newY ->
+                workingSettings = workingSettings.copy(viewerX = newX, viewerY = newY)
+                applyPreviewTransform()
+                suppressSliderCallbacks = true
+                seekPosX.value = newX.coerceIn(seekPosX.valueFrom, seekPosX.valueTo)
+                seekPosY.value = newY.coerceIn(seekPosY.valueFrom, seekPosY.valueTo)
+                suppressSliderCallbacks = false
+                updateLabels()
+            },
+            onTapDown = { event ->
+                val lane = findKeyLaneAtRaw(event.rawX, event.rawY)
+                if (lane != -1) {
+                    renderer.pressLane(lane, SystemClock.uptimeMillis())
+                    if (workingUwuSettings.uwuEnabled) {
+                        uwuPreview.pressLane(keyMode, lane, workingUwuSettings.flipHorizontal)
+                    }
+                }
+                lane
+            },
+            onTapRelease = { lane ->
+                if (lane != -1) {
+                    renderer.releaseLane(lane, SystemClock.uptimeMillis())
+                    if (workingUwuSettings.uwuEnabled) {
+                        uwuPreview.releaseLane(lane)
+                    }
+                }
+            }
+        )
+    }
+
+    private fun setupUwuDragAndTapTest() {
+        attachDraggableAlignmentPreview(
+            targetView = uwuPreview,
+            getPosition = { workingUwuSettings.x to workingUwuSettings.y },
+            getScaledSize = {
+                val naturalW = uwuPreview.naturalWidth.toFloat()
+                val naturalH = uwuPreview.naturalHeight.toFloat()
+                (naturalW * workingUwuSettings.scale) to (naturalH * workingUwuSettings.scale)
+            },
+            onPositionChanged = { newX, newY ->
+                workingUwuSettings = workingUwuSettings.copy(x = newX, y = newY)
+                applyUwuPreviewTransform()
+                suppressSliderCallbacks = true
+                seekUwuPosX.value = newX.coerceIn(seekUwuPosX.valueFrom, seekUwuPosX.valueTo)
+                seekUwuPosY.value = newY.coerceIn(seekUwuPosY.valueFrom, seekUwuPosY.valueTo)
+                suppressSliderCallbacks = false
+                updateLabels()
+            },
+            onTapDown = { event ->
+                val key = UwuKeyMapper.hitTestKeyInView(
+                    localX = event.x,
+                    localY = event.y,
+                    viewWidth = uwuPreview.naturalWidth.toFloat(),
+                    viewHeight = uwuPreview.naturalHeight.toFloat(),
+                    flipHorizontal = workingUwuSettings.flipHorizontal,
+                    viewport = uwuPreview.currentViewport()
+                )
+                if (key != -1) {
+                    uwuPreview.pressRawKey(key)
+                }
+                key
+            },
+            onTapRelease = { key ->
+                if (key != -1) {
+                    uwuPreview.releaseRawKey(key)
+                }
+            }
+        )
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachDraggableAlignmentPreview(
+        targetView: View,
+        getPosition: () -> Pair<Float, Float>,
+        getScaledSize: () -> Pair<Float, Float>,
+        onPositionChanged: (Float, Float) -> Unit,
+        onTapDown: (MotionEvent) -> Int,
+        onTapRelease: (Int) -> Unit
+    ) {
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop.toFloat()
         val snapThresholdPx = 18f * resources.displayMetrics.density
         var downRawX = 0f
@@ -498,24 +823,22 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         var dragStartX = 0f
         var dragStartY = 0f
         var dragging = false
-        var testedLane = -1
+        var activeTapToken = -1
         var lastGuideX: Float? = null
         var lastGuideY: Float? = null
 
-        viewerContainer.setOnTouchListener { view, event ->
+        targetView.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = event.rawX
                     downRawY = event.rawY
-                    dragStartX = workingSettings.viewerX
-                    dragStartY = workingSettings.viewerY
+                    val (startX, startY) = getPosition()
+                    dragStartX = startX
+                    dragStartY = startY
                     dragging = false
                     lastGuideX = null
                     lastGuideY = null
-                    testedLane = findKeyLaneAtRaw(event.rawX, event.rawY)
-                    if (testedLane != -1) {
-                        renderer.pressLane(testedLane, SystemClock.uptimeMillis())
-                    }
+                    activeTapToken = onTapDown(event)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -523,19 +846,18 @@ class KeyViewerConfigActivity : AppCompatActivity() {
                     val totalDy = event.rawY - downRawY
                     if (!dragging && (abs(totalDx) > touchSlop || abs(totalDy) > touchSlop)) {
                         dragging = true
-                        if (testedLane != -1) {
-                            renderer.releaseLane(testedLane, SystemClock.uptimeMillis())
-                            testedLane = -1
+                        if (activeTapToken != -1) {
+                            onTapRelease(activeTapToken)
+                            activeTapToken = -1
                         }
                     }
                     if (dragging) {
-                        val naturalW = (view.width.takeIf { it > 0 } ?: renderer.naturalWidth).toFloat()
-                        val naturalH = (view.height.takeIf { it > 0 } ?: renderer.naturalHeight).toFloat()
+                        val (scaledW, scaledH) = getScaledSize()
                         val snap = ViewerAlignmentMath.snapViewerPosition(
                             rawX = dragStartX + totalDx,
                             rawY = dragStartY + totalDy,
-                            viewerScaledWidth = naturalW * workingSettings.viewerScale,
-                            viewerScaledHeight = naturalH * workingSettings.viewerScale,
+                            viewerScaledWidth = scaledW,
+                            viewerScaledHeight = scaledH,
                             screenWidth = screenWidthPx,
                             screenHeight = screenHeightPx,
                             preset = aspectPreset,
@@ -550,22 +872,14 @@ class KeyViewerConfigActivity : AppCompatActivity() {
                         lastGuideX = snap.guideVerticalX
                         lastGuideY = snap.guideHorizontalY
                         alignmentCanvas.setActiveSnapGuides(snap.guideVerticalX, snap.guideHorizontalY)
-
-                        workingSettings = workingSettings.copy(viewerX = snap.x, viewerY = snap.y)
-                        applyPreviewTransform()
-
-                        suppressSliderCallbacks = true
-                        seekPosX.value = snap.x.coerceIn(seekPosX.valueFrom, seekPosX.valueTo)
-                        seekPosY.value = snap.y.coerceIn(seekPosY.valueFrom, seekPosY.valueTo)
-                        suppressSliderCallbacks = false
-                        updateLabels()
+                        onPositionChanged(snap.x, snap.y)
                     }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (testedLane != -1) {
-                        renderer.releaseLane(testedLane, SystemClock.uptimeMillis())
-                        testedLane = -1
+                    if (activeTapToken != -1) {
+                        onTapRelease(activeTapToken)
+                        activeTapToken = -1
                     }
                     if (!dragging && event.actionMasked == MotionEvent.ACTION_UP) {
                         view.performClick()
@@ -681,7 +995,23 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyUwuPreviewTransform() {
+        uwuPreview.applySettings(workingUwuSettings)
+        uwuPreview.apply {
+            pivotX = 0f
+            pivotY = 0f
+            x = workingUwuSettings.x
+            y = workingUwuSettings.y
+            scaleX = workingUwuSettings.scale
+            scaleY = workingUwuSettings.scale
+        }
+    }
+
     private fun updateLabels() {
+        tvUwuPosXLabel.text = getString(R.string.pos_x_label, workingUwuSettings.x.toInt())
+        tvUwuPosYLabel.text = getString(R.string.pos_y_label, workingUwuSettings.y.toInt())
+        tvUwuScaleLabel.text = getString(R.string.scale_label, workingUwuSettings.scale)
+
         tvPosXLabel.text = getString(R.string.pos_x_label, workingSettings.viewerX.toInt())
         tvPosYLabel.text = getString(R.string.pos_y_label, workingSettings.viewerY.toInt())
         tvScaleLabel.text = getString(R.string.scale_label, workingSettings.viewerScale)
@@ -701,6 +1031,7 @@ class KeyViewerConfigActivity : AppCompatActivity() {
     private fun saveAndExit() {
         prefs.edit().apply {
             KeyViewerPreferences.writeSettings(this, workingSettings)
+            KeyViewerPreferences.writeUwuSettings(this, workingUwuSettings)
         }.apply()
         KeyViewerPreferences.sendOverlayBroadcast(this, KeyViewerPreferences.ACTION_UPDATE_CONFIG)
         ThemeDraftBridge.draft = null
@@ -710,12 +1041,18 @@ class KeyViewerConfigActivity : AppCompatActivity() {
 
     private fun resetToDefault() {
         workingSettings = KeyViewerPreferences.defaultSettings(keyMode)
+        workingUwuSettings = UwuViewerSettings(
+            originalEnabled = workingUwuSettings.originalEnabled,
+            uwuEnabled = workingUwuSettings.uwuEnabled
+        )
         prefs.edit().apply {
             KeyViewerPreferences.writeSettings(this, workingSettings)
+            KeyViewerPreferences.writeUwuSettings(this, workingUwuSettings)
         }.apply()
         KeyViewerPreferences.sendOverlayBroadcast(this, KeyViewerPreferences.ACTION_UPDATE_CONFIG)
         syncControlsFromSettings()
         rebuildPreview()
+        applyUwuPreviewTransform()
         Toast.makeText(this, getString(R.string.toast_reset_default), Toast.LENGTH_SHORT).show()
     }
 
@@ -736,6 +1073,9 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         alignmentCanvas.releaseBitmap()
         if (isFinishing) {
             ThemeDraftBridge.draft = null
+        }
+        if (::uwuPreview.isInitialized) {
+            uwuPreview.release()
         }
         if (::renderer.isInitialized) {
             renderer.release()

@@ -32,11 +32,13 @@ import com.quyetgd.keyvieweroverlay.data.HitboxRepository
 import com.quyetgd.keyvieweroverlay.data.KeyViewerPreferences
 import com.quyetgd.keyvieweroverlay.data.KeyViewerSettings
 import com.quyetgd.keyvieweroverlay.data.SupportedLanguages
+import com.quyetgd.keyvieweroverlay.data.UwuViewerSettings
 import com.quyetgd.keyvieweroverlay.input.ForegroundAppMonitor
 import com.quyetgd.keyvieweroverlay.input.HitboxLaneMapper
 import com.quyetgd.keyvieweroverlay.input.KpsTracker
 import com.quyetgd.keyvieweroverlay.input.TouchCaptureManager
 import com.quyetgd.keyvieweroverlay.overlay.KeyViewerRenderer
+import com.quyetgd.keyvieweroverlay.uwu.UwUKeyViewerView
 import rikka.shizuku.Shizuku
 import java.lang.ref.WeakReference
 import java.util.ArrayDeque
@@ -71,12 +73,14 @@ class OverlayService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var wrapper: FrameLayout
     private lateinit var viewerContainer: View
+    private lateinit var uwuView: UwUKeyViewerView
     private lateinit var viewerParams: WindowManager.LayoutParams
     private lateinit var renderer: KeyViewerRenderer
 
     private var currentInputSource = KeyViewerPreferences.INPUT_TOUCH
     private var keyMode = KeyViewerPreferences.DEFAULT_KEY_MODE
     private var settings = KeyViewerSettings()
+    private var uwuSettings = UwuViewerSettings()
 
     @Volatile private var isOverlayShowing = false
     @Volatile private var isKeyViewerOn = false
@@ -230,6 +234,7 @@ class OverlayService : Service() {
         currentInputSource = KeyViewerPreferences.getInputSource(sharedPrefs)
         keyMode = KeyViewerPreferences.getKeyMode(sharedPrefs)
         settings = KeyViewerPreferences.readSettings(sharedPrefs, keyMode)
+        uwuSettings = KeyViewerPreferences.readUwuSettings(sharedPrefs)
         kpsTracker = KpsTracker(sharedPrefs.getInt(KeyViewerPreferences.KEY_TOTAL_CLICKS, 0))
 
         touchCapture = TouchCaptureManager(this, mainHandler, object : TouchCaptureManager.Listener {
@@ -355,6 +360,9 @@ class OverlayService : Service() {
         if (::wrapper.isInitialized) {
             TouchRendererService.connectedInstance?.removeKeyViewer(wrapper)
         }
+        if (::uwuView.isInitialized) {
+            uwuView.release()
+        }
         if (::renderer.isInitialized) {
             renderer.release()
         }
@@ -422,6 +430,18 @@ class OverlayService : Service() {
             visibility = View.VISIBLE
             setBackgroundColor(Color.TRANSPARENT)
         }
+        uwuView = UwUKeyViewerView(this).apply {
+            pivotX = 0f
+            pivotY = 0f
+            visibility = View.GONE
+        }
+        wrapper.addView(
+            uwuView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
         viewerContainer = LayoutInflater.from(this).inflate(R.layout.overlay_view, wrapper, false).apply {
             setBackgroundColor(Color.TRANSPARENT)
             pivotX = 0f
@@ -458,6 +478,9 @@ class OverlayService : Service() {
             KeyViewerPreferences.saveCounters(sharedPrefs, oldKeyMode, kpsTracker.currentTotal(), keyCounters)
         }
         cancelAllQueuedKeyRunnables()
+        if (::uwuView.isInitialized) {
+            uwuView.releaseAll()
+        }
 
         val loadedCounts = KeyViewerPreferences.loadKeyCounters(sharedPrefs, keyMode)
         synchronized(touchStateLock) {
@@ -481,7 +504,12 @@ class OverlayService : Service() {
                 }.let { if (it == 0L) SystemClock.uptimeMillis() else it }
 
                 keyCounters[lane]++
-                renderer.pressLane(lane, pressTime, keyCounters[lane])
+                if (uwuSettings.originalEnabled) {
+                    renderer.pressLane(lane, pressTime, keyCounters[lane])
+                }
+                if (uwuSettings.uwuEnabled && ::uwuView.isInitialized) {
+                    uwuView.pressLane(keyMode, lane, uwuSettings.flipHorizontal)
+                }
             }
         }
 
@@ -492,7 +520,12 @@ class OverlayService : Service() {
                     else queuedKeyUpTimes[lane].removeFirst()
                 }.let { if (it == 0L) SystemClock.uptimeMillis() else it }
 
-                renderer.releaseLane(lane, releaseTime)
+                if (uwuSettings.originalEnabled) {
+                    renderer.releaseLane(lane, releaseTime)
+                }
+                if (uwuSettings.uwuEnabled && ::uwuView.isInitialized) {
+                    uwuView.releaseLane(lane)
+                }
             }
         }
 
@@ -523,6 +556,7 @@ class OverlayService : Service() {
         val modeChanged = newMode != oldMode
         keyMode = newMode
         settings = KeyViewerPreferences.readSettings(sharedPrefs, keyMode)
+        uwuSettings = KeyViewerPreferences.readUwuSettings(sharedPrefs)
 
         if (sourceChanged) {
             if (currentInputSource == KeyViewerPreferences.INPUT_KEYBOARD) {
@@ -553,6 +587,7 @@ class OverlayService : Service() {
 
     private fun reloadSettingsAndApply() {
         settings = KeyViewerPreferences.readSettings(sharedPrefs, keyMode)
+        uwuSettings = KeyViewerPreferences.readUwuSettings(sharedPrefs)
         renderer.applySettings(settings, currentInputSource, sharedPrefs)
         applyContainerTransform()
         renderKpsTotalIfChanged(lastRenderedKps.coerceAtLeast(0), kpsTracker.currentTotal(), force = true)
@@ -560,12 +595,25 @@ class OverlayService : Service() {
 
     private fun applyContainerTransform() {
         viewerContainer.apply {
+            visibility = if (uwuSettings.originalEnabled) View.VISIBLE else View.GONE
             pivotX = 0f
             pivotY = 0f
             x = settings.viewerX
             y = settings.viewerY
             scaleX = settings.viewerScale
             scaleY = settings.viewerScale
+        }
+        if (::uwuView.isInitialized) {
+            uwuView.applySettings(uwuSettings)
+            uwuView.apply {
+                visibility = if (uwuSettings.uwuEnabled) View.VISIBLE else View.GONE
+                pivotX = 0f
+                pivotY = 0f
+                x = uwuSettings.x
+                y = uwuSettings.y
+                scaleX = uwuSettings.scale
+                scaleY = uwuSettings.scale
+            }
         }
     }
 
@@ -738,6 +786,9 @@ class OverlayService : Service() {
         mainHandler.post {
             if (::renderer.isInitialized) {
                 renderer.releaseAllVisuals(now)
+            }
+            if (::uwuView.isInitialized) {
+                uwuView.releaseAll()
             }
         }
     }

@@ -296,4 +296,23 @@
     <string name="config_panel_hide">설정 패널 숨기기</string>
     <string name="config_panel_flip">패널 좌우 전환</string>
     <string name="config_drag_hint">프레임 가장자리나 모서리로 드래그하면 자동 스냅됩니다</string>
+
+    <!-- UwU KeyViewer -->
+    <string name="kv_display_switches_title">표시할 KeyViewer</string>
+    <string name="kv_original_switch">기본 KeyViewer</string>
+    <string name="kv_uwu_switch">UwU keyviewer</string>
+    <string name="kv_require_one_enabled">최소 하나의 KeyViewer가 켜져 있어야 합니다</string>
+    <string name="kv_original_group_title">기본 KeyViewer</string>
+    <string name="kv_backdrop_section">정렬 프레임 및 배경</string>
+    <string name="uwu_section_title">UwU keyviewer</string>
+    <string name="uwu_character_label">캐릭터 선택</string>
+    <string name="uwu_character_line">Line</string>
+    <string name="uwu_character_cat">Bongo Cat</string>
+    <string name="uwu_flip_horizontal">좌우 반전</string>
+    <string name="uwu_hide_table">테이블 숨기기</string>
+    <string name="uwu_background_color">배경색</string>
+    <string name="uwu_bg_transparent">투명</string>
+    <string name="uwu_bg_clear">지우기</string>
+    <string name="uwu_bg_picker_title">UwU 배경색</string>
+    <string name="uwu_drag_hint">UwU를 드래그해 배치하거나 건반을 눌러 테스트하세요</string>
 </resources>

@@ -44,6 +44,24 @@ object KeyViewerPreferences {
     const val KEY_CONFIG_BG_OPACITY = "config_bg_opacity"
     const val CONFIG_BG_FILENAME = "config_bg_preview.jpg"
 
+    const val KEY_ORIGINAL_VIEWER_ENABLED = "original_viewer_enabled"
+    const val KEY_UWU_VIEWER_ENABLED = "uwu_viewer_enabled"
+    const val KEY_UWU_CHARACTER = "uwu_character"
+    const val KEY_UWU_X = "uwu_x"
+    const val KEY_UWU_Y = "uwu_y"
+    const val KEY_UWU_SCALE = "uwu_scale"
+    const val KEY_UWU_FLIP_HORIZONTAL = "uwu_flip_horizontal"
+    const val KEY_UWU_HIDE_TABLE = "uwu_hide_table"
+    const val KEY_UWU_BACKGROUND_COLOR = "uwu_background_color"
+
+    const val DEFAULT_UWU_X = 0f
+    const val DEFAULT_UWU_Y = 0f
+    const val DEFAULT_UWU_SCALE = 0.65f
+    const val MIN_UWU_SCALE = 0.20f
+    const val MAX_UWU_SCALE = 2.00f
+    const val DEFAULT_UWU_HIDE_TABLE = true
+    const val DEFAULT_UWU_BACKGROUND_COLOR = 0x00000000
+
     const val DEFAULT_KEY_MODE = 6
     const val DEFAULT_VIEWER_X = 0f
     const val DEFAULT_VIEWER_Y = 0f
@@ -167,6 +185,40 @@ object KeyViewerPreferences {
         settings.advancedColors.forEach { (target, colors) ->
             ThemeColorStore.writeAdvanced(editor, mode, target, colors)
         }
+    }
+
+    fun resolveViewerEnabledPair(originalEnabled: Boolean, uwuEnabled: Boolean): Pair<Boolean, Boolean> =
+        if (!originalEnabled && !uwuEnabled) true to false else originalEnabled to uwuEnabled
+
+    fun readUwuSettings(pref: SharedPreferences): UwuViewerSettings {
+        val (orig, uwu) = resolveViewerEnabledPair(
+            pref.getBoolean(KEY_ORIGINAL_VIEWER_ENABLED, true),
+            pref.getBoolean(KEY_UWU_VIEWER_ENABLED, false)
+        )
+        return UwuViewerSettings(
+            originalEnabled = orig,
+            uwuEnabled = uwu,
+            character = UwuCharacter.fromPref(pref.getString(KEY_UWU_CHARACTER, UwuCharacter.LINE.prefValue)),
+            x = getFloatCompat(pref, KEY_UWU_X, DEFAULT_UWU_X).coerceAtLeast(0f),
+            y = getFloatCompat(pref, KEY_UWU_Y, DEFAULT_UWU_Y).coerceAtLeast(0f),
+            scale = getFloatCompat(pref, KEY_UWU_SCALE, DEFAULT_UWU_SCALE).coerceIn(MIN_UWU_SCALE, MAX_UWU_SCALE),
+            flipHorizontal = pref.getBoolean(KEY_UWU_FLIP_HORIZONTAL, false),
+            hideTable = pref.getBoolean(KEY_UWU_HIDE_TABLE, DEFAULT_UWU_HIDE_TABLE),
+            backgroundColor = pref.getInt(KEY_UWU_BACKGROUND_COLOR, DEFAULT_UWU_BACKGROUND_COLOR)
+        )
+    }
+
+    fun writeUwuSettings(editor: SharedPreferences.Editor, settings: UwuViewerSettings) {
+        val (orig, uwu) = resolveViewerEnabledPair(settings.originalEnabled, settings.uwuEnabled)
+        editor.putBoolean(KEY_ORIGINAL_VIEWER_ENABLED, orig)
+            .putBoolean(KEY_UWU_VIEWER_ENABLED, uwu)
+            .putString(KEY_UWU_CHARACTER, settings.character.prefValue)
+            .putFloat(KEY_UWU_X, settings.x.coerceAtLeast(0f))
+            .putFloat(KEY_UWU_Y, settings.y.coerceAtLeast(0f))
+            .putFloat(KEY_UWU_SCALE, settings.scale.coerceIn(MIN_UWU_SCALE, MAX_UWU_SCALE))
+            .putBoolean(KEY_UWU_FLIP_HORIZONTAL, settings.flipHorizontal)
+            .putBoolean(KEY_UWU_HIDE_TABLE, settings.hideTable)
+            .putInt(KEY_UWU_BACKGROUND_COLOR, settings.backgroundColor)
     }
 
     fun ensureDefaultsInitialized(context: Context) {
@@ -315,3 +367,25 @@ data class KeyViewerSettings(
         advancedColors = LinkedHashMap(advancedColors)
     )
 }
+
+enum class UwuCharacter(val prefValue: String) {
+    LINE("line"),
+    CAT("cat");
+
+    companion object {
+        fun fromPref(value: String?): UwuCharacter =
+            entries.firstOrNull { it.prefValue == value } ?: LINE
+    }
+}
+
+data class UwuViewerSettings(
+    val originalEnabled: Boolean = true,
+    val uwuEnabled: Boolean = false,
+    val character: UwuCharacter = UwuCharacter.LINE,
+    val x: Float = KeyViewerPreferences.DEFAULT_UWU_X,
+    val y: Float = KeyViewerPreferences.DEFAULT_UWU_Y,
+    val scale: Float = KeyViewerPreferences.DEFAULT_UWU_SCALE,
+    val flipHorizontal: Boolean = false,
+    val hideTable: Boolean = KeyViewerPreferences.DEFAULT_UWU_HIDE_TABLE,
+    val backgroundColor: Int = KeyViewerPreferences.DEFAULT_UWU_BACKGROUND_COLOR
+)

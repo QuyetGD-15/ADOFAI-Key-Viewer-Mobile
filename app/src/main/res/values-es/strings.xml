@@ -298,4 +298,23 @@
     <string name="config_panel_hide">Ocultar panel</string>
     <string name="config_panel_flip">Cambiar de lado</string>
     <string name="config_drag_hint">Arrastra KeyViewer cerca de los bordes o esquinas para ajustar</string>
+
+    <!-- UwU KeyViewer -->
+    <string name="kv_display_switches_title">Visores activos</string>
+    <string name="kv_original_switch">KeyViewer original</string>
+    <string name="kv_uwu_switch">UwU keyviewer</string>
+    <string name="kv_require_one_enabled">Al menos un KeyViewer debe permanecer activado</string>
+    <string name="kv_original_group_title">KeyViewer original</string>
+    <string name="kv_backdrop_section">Marco y fondo</string>
+    <string name="uwu_section_title">UwU keyviewer</string>
+    <string name="uwu_character_label">Personaje</string>
+    <string name="uwu_character_line">Line</string>
+    <string name="uwu_character_cat">Bongo Cat</string>
+    <string name="uwu_flip_horizontal">Voltear horizontal</string>
+    <string name="uwu_hide_table">Ocultar mesa</string>
+    <string name="uwu_background_color">Color de fondo</string>
+    <string name="uwu_bg_transparent">Transparente</string>
+    <string name="uwu_bg_clear">Quitar</string>
+    <string name="uwu_bg_picker_title">Color de fondo de UwU</string>
+    <string name="uwu_drag_hint">Arrastra UwU para ubicarlo o toca el piano para probar</string>
 </resources>

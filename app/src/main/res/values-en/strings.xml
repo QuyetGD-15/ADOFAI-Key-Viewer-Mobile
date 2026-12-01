@@ -296,4 +296,23 @@
     <string name="config_panel_hide">Hide settings panel</string>
     <string name="config_panel_flip">Switch panel side</string>
     <string name="config_drag_hint">Drag KeyViewer near frame edges or corners to snap</string>
+
+    <!-- UwU KeyViewer -->
+    <string name="kv_display_switches_title">Active KeyViewers</string>
+    <string name="kv_original_switch">Original KeyViewer</string>
+    <string name="kv_uwu_switch">UwU keyviewer</string>
+    <string name="kv_require_one_enabled">At least one KeyViewer must stay enabled</string>
+    <string name="kv_original_group_title">Original KeyViewer</string>
+    <string name="kv_backdrop_section">Alignment Frame &amp; Background</string>
+    <string name="uwu_section_title">UwU keyviewer</string>
+    <string name="uwu_character_label">Character</string>
+    <string name="uwu_character_line">Line</string>
+    <string name="uwu_character_cat">Bongo Cat</string>
+    <string name="uwu_flip_horizontal">Flip horizontal</string>
+    <string name="uwu_hide_table">Hide table</string>
+    <string name="uwu_background_color">Background color</string>
+    <string name="uwu_bg_transparent">Transparent</string>
+    <string name="uwu_bg_clear">Clear</string>
+    <string name="uwu_bg_picker_title">UwU Background Color</string>
+    <string name="uwu_drag_hint">Drag UwU to position, or tap piano keys to test</string>
 </resources>
