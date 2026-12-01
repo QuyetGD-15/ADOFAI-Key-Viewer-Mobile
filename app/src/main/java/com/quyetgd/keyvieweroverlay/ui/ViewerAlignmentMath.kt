@@ -34,7 +34,7 @@ data class SnapResult(
 
 /**
  * Pure geometry helpers for KeyViewer alignment frames (Device, 16:9, 4:3) and
- * edge/corner/center magnetic snapping during drag gestures.
+ * edge/corner magnetic snapping during drag gestures.
  */
 object ViewerAlignmentMath {
 
@@ -79,7 +79,6 @@ object ViewerAlignmentMath {
         val xCandidates = buildList {
             add(frame.left.coerceIn(0f, maxX) to frame.left)
             add((frame.right - boxW).coerceIn(0f, maxX) to frame.right)
-            add((frame.centerX - boxW * 0.5f).coerceIn(0f, maxX) to frame.centerX)
             if (preset != AspectRatioPreset.DEVICE) {
                 add(0f to 0f)
                 add(maxX to safeW)
@@ -89,7 +88,6 @@ object ViewerAlignmentMath {
         val yCandidates = buildList {
             add(frame.top.coerceIn(0f, maxY) to frame.top)
             add((frame.bottom - boxH).coerceIn(0f, maxY) to frame.bottom)
-            add((frame.centerY - boxH * 0.5f).coerceIn(0f, maxY) to frame.centerY)
             if (preset != AspectRatioPreset.DEVICE) {
                 add(0f to 0f)
                 add(maxY to safeH)

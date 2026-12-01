@@ -46,5 +46,5 @@
     <string name="config_panel_show">Настройки</string>
     <string name="config_panel_hide">Скрыть панель</string>
     <string name="config_panel_flip">Переключить сторону</string>
-    <string name="config_drag_hint">Перетащите KeyViewer к краям, углам или центру рамки для прилипания</string>
+    <string name="config_drag_hint">Перетащите KeyViewer к краям или углам рамки для прилипания</string>
 </resources>

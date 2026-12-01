@@ -295,5 +295,5 @@
     <string name="config_panel_show">Settings</string>
     <string name="config_panel_hide">Hide settings panel</string>
     <string name="config_panel_flip">Switch panel side</string>
-    <string name="config_drag_hint">Drag KeyViewer near frame edges, corners, or center to snap</string>
+    <string name="config_drag_hint">Drag KeyViewer near frame edges or corners to snap</string>
 </resources>

@@ -297,5 +297,5 @@
     <string name="config_panel_show">Ajustes</string>
     <string name="config_panel_hide">Ocultar panel</string>
     <string name="config_panel_flip">Cambiar de lado</string>
-    <string name="config_drag_hint">Arrastra KeyViewer cerca de los bordes, esquinas o centro para ajustar</string>
+    <string name="config_drag_hint">Arrastra KeyViewer cerca de los bordes o esquinas para ajustar</string>
 </resources>

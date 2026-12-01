@@ -72,7 +72,7 @@ class ViewerAlignmentMathTest {
     }
 
     @Test
-    fun snapViewerPosition_snapsTo16By9FrameEdgesAndCenter() {
+    fun snapViewerPosition_snapsTo16By9FrameEdgesAndDoesNotSnapToCenter() {
         val snapFrameBottomLeft = ViewerAlignmentMath.snapViewerPosition(
             rawX = 250f,
             rawY = 930f,
@@ -88,9 +88,9 @@ class ViewerAlignmentMathTest {
         assertEquals(240f, snapFrameBottomLeft.guideVerticalX ?: -1f, 0.5f)
         assertEquals(1080f, snapFrameBottomLeft.guideHorizontalY ?: -1f, 0.5f)
 
-        val snapCenterX = ViewerAlignmentMath.snapViewerPosition(
-            rawX = 1040f,
-            rawY = 500f,
+        val nearCenter = ViewerAlignmentMath.snapViewerPosition(
+            rawX = 1045f,
+            rawY = 470f,
             viewerScaledWidth = 300f,
             viewerScaledHeight = 140f,
             screenWidth = 2400f,
@@ -98,9 +98,10 @@ class ViewerAlignmentMathTest {
             preset = AspectRatioPreset.RATIO_16_9,
             snapThresholdPx = 24f
         )
-        assertEquals(1050f, snapCenterX.x, 0.5f)
-        assertEquals(1200f, snapCenterX.guideVerticalX ?: -1f, 0.5f)
-        assertNull(snapCenterX.guideHorizontalY)
+        assertEquals(1045f, nearCenter.x, 0.01f)
+        assertEquals(470f, nearCenter.y, 0.01f)
+        assertNull(nearCenter.guideVerticalX)
+        assertNull(nearCenter.guideHorizontalY)
     }
 
     @Test

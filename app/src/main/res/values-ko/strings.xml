@@ -295,5 +295,5 @@
     <string name="config_panel_show">설정</string>
     <string name="config_panel_hide">설정 패널 숨기기</string>
     <string name="config_panel_flip">패널 좌우 전환</string>
-    <string name="config_drag_hint">프레임 가장자리, 모서리 또는 중앙으로 드래그하면 자동 스냅됩니다</string>
+    <string name="config_drag_hint">프레임 가장자리나 모서리로 드래그하면 자동 스냅됩니다</string>
 </resources>

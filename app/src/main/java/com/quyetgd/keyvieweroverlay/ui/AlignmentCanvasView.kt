@@ -3,12 +3,12 @@ package com.quyetgd.keyvieweroverlay.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.View
 
 /**
@@ -42,13 +42,6 @@ class AlignmentCanvasView @JvmOverloads constructor(
     private val maskPaint = Paint().apply {
         color = 0xAA07070B.toInt()
         style = Paint.Style.FILL
-    }
-
-    private val centerGuidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0x28FFFFFF
-        strokeWidth = 1f * density
-        style = Paint.Style.STROKE
-        pathEffect = DashPathEffect(floatArrayOf(6f * density, 6f * density), 0f)
     }
 
     private val frameBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -89,7 +82,7 @@ class AlignmentCanvasView @JvmOverloads constructor(
 
     private val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFE9D5FF.toInt()
-        textSize = 11f * resources.displayMetrics.scaledDensity
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11f, resources.displayMetrics)
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
 
@@ -170,10 +163,6 @@ class AlignmentCanvasView @JvmOverloads constructor(
             if (frameRect.top > 0f) canvas.drawRect(frameRect.left, 0f, frameRect.right, frameRect.top, maskPaint)
             if (frameRect.bottom < h) canvas.drawRect(frameRect.left, frameRect.bottom, frameRect.right, h, maskPaint)
         }
-
-        // Faint center axes inside the active alignment frame.
-        canvas.drawLine(frameRect.centerX(), frameRect.top, frameRect.centerX(), frameRect.bottom, centerGuidePaint)
-        canvas.drawLine(frameRect.left, frameRect.centerY(), frameRect.right, frameRect.centerY(), centerGuidePaint)
 
         val inset = if (aspectPreset == AspectRatioPreset.DEVICE) 1.5f * density else 0f
         val l = frameRect.left + inset

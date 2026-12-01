@@ -295,5 +295,5 @@
     <string name="config_panel_show">设置</string>
     <string name="config_panel_hide">隐藏面板</string>
     <string name="config_panel_flip">切换左右侧</string>
-    <string name="config_drag_hint">拖动 KeyViewer 到参考框边缘、角落或中心可自动吸附对齐</string>
+    <string name="config_drag_hint">拖动 KeyViewer 到参考框边缘或角落可自动吸附对齐</string>
 </resources>

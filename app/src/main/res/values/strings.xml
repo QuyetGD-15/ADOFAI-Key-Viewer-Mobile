@@ -295,5 +295,5 @@
     <string name="config_panel_show">Cài đặt</string>
     <string name="config_panel_hide">Ẩn bảng cài đặt</string>
     <string name="config_panel_flip">Đổi bên trái/phải</string>
-    <string name="config_drag_hint">Kéo KeyViewer vào rìa, góc hoặc tâm khung để tự động hút dính</string>
+    <string name="config_drag_hint">Kéo KeyViewer vào rìa hoặc góc khung để tự động hút dính</string>
 </resources>

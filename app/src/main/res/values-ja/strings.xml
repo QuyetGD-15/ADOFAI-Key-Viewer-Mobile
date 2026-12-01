@@ -139,5 +139,5 @@
     <string name="config_panel_show">設定</string>
     <string name="config_panel_hide">設定パネルを隠す</string>
     <string name="config_panel_flip">パネル位置を左右切替</string>
-    <string name="config_drag_hint">端・角・中央付近にドラッグすると自動でスナップします</string>
+    <string name="config_drag_hint">端や角の付近にドラッグすると自動でスナップします</string>
 </resources>
