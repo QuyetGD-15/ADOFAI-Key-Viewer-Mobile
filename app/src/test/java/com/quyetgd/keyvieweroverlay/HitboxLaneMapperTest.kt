@@ -62,6 +62,12 @@ class HitboxLaneMapperTest {
 
         // Right side remains unaffected: 3 -> 4 -> 5
         assertEquals(3, HitboxLaneMapper.chooseAutoLane(1500f, 2000f, 0f, 0.5f, 6, occ6))
+
+        // Mutating the returned priority array must not corrupt internal cached lane priorities.
+        val priorityCopy = HitboxLaneMapper.getAutoLanePriority(6, leftSide = true)
+        priorityCopy.fill(-1)
+        val occ6Fresh = IntArray(6)
+        assertEquals(2, HitboxLaneMapper.chooseAutoLane(100f, 2000f, 0f, 0.5f, 6, occ6Fresh))
     }
 
     @Test

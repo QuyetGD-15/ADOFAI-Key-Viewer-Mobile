@@ -76,7 +76,7 @@ class FastCounterView @JvmOverloads constructor(
                 digitChars[charCount - 1 - i] = t
             }
         }
-        refreshTextMetrics()
+        cachedTextWidth = if (charCount > 0) textPaint.measureText(digitChars, 0, charCount) else 0f
     }
 
     private fun refreshTextMetrics() {
@@ -144,21 +144,22 @@ class FastCounterView @JvmOverloads constructor(
         val textWidth = cachedTextWidth
         val maxWidth = viewWidth * 0.9f
 
-        canvas.save()
         val y = viewHeight / 2f - (cachedFontDescent + cachedFontAscent) / 2f
         val x = when (textAlignment) {
             Paint.Align.LEFT -> viewWidth * 0.05f
             Paint.Align.RIGHT -> viewWidth * 0.95f
             else -> viewWidth / 2f
         }
-        canvas.translate(x, y)
 
         if (textWidth > maxWidth && textWidth > 0f) {
             val scale = maxWidth / textWidth
+            canvas.save()
+            canvas.translate(x, y)
             canvas.scale(scale, scale)
+            canvas.drawText(digitChars, 0, charCount, 0f, 0f, textPaint)
+            canvas.restore()
+        } else {
+            canvas.drawText(digitChars, 0, charCount, x, y, textPaint)
         }
-
-        canvas.drawText(digitChars, 0, charCount, 0f, 0f, textPaint)
-        canvas.restore()
     }
 }

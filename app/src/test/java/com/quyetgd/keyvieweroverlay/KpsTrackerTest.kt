@@ -47,4 +47,24 @@ class KpsTrackerTest {
         assertEquals(1, tracker.stop())
         assertFalse(tracker.recordClick(250L))
     }
+
+    @Test
+    fun fillSnapshot_matchesSnapshotWithoutAllocating() {
+        val tracker = KpsTracker(initialTotal = 4)
+        tracker.recordClick(1000L)
+        tracker.recordClick(1400L)
+
+        val out = IntArray(2)
+        assertTrue(tracker.fillSnapshot(1500L, out))
+        assertEquals(2, out[0])
+        assertEquals(6, out[1])
+
+        assertTrue(tracker.fillSnapshot(2100L, out))
+        assertEquals(1, out[0])
+        assertEquals(6, out[1])
+
+        assertFalse(tracker.fillSnapshot(2600L, out))
+        assertEquals(0, out[0])
+        assertEquals(6, out[1])
+    }
 }

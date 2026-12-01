@@ -2,22 +2,15 @@ package com.quyetgd.keyvieweroverlay.overlay
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.util.TypedValue
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
-import com.quyetgd.keyvieweroverlay.FastCounterView
 import com.quyetgd.keyvieweroverlay.KeyTrailView
 import com.quyetgd.keyvieweroverlay.LayoutEngine
 import com.quyetgd.keyvieweroverlay.R
@@ -41,22 +34,22 @@ class KeyViewerRenderer(
     var keyMode: Int = KeyViewerPreferences.DEFAULT_KEY_MODE
         private set
 
-    var keyContainers: Array<LinearLayout?> = emptyArray()
+    var keyContainers: Array<KeyCapView?> = emptyArray()
         private set
-    private var keyLabels: Array<TextView?> = emptyArray()
-    private var keyCountersTv: Array<FastCounterView?> = emptyArray()
     private var activeTrails: Array<KeyTrailView.Trail?> = emptyArray()
 
-    private var kpsContainer: LinearLayout? = null
-    private var tvKpsLabel: TextView? = null
-    private var tvKpsValue: FastCounterView? = null
-    private var totalContainer: LinearLayout? = null
-    private var tvTotalLabel: TextView? = null
-    private var tvTotalValue: FastCounterView? = null
+    private val cachedTrailX = FloatArray(16)
+    private val cachedTrailW = FloatArray(16)
+    private var trailBoundsDirty = true
+
+    private var kpsBox: CounterBoxView? = null
+    private var totalBox: CounterBoxView? = null
 
     private var cachedBaseFont: Typeface? = null
+    private val cachedTypefaces = arrayOfNulls<Typeface>(4)
     private var lastAppliedSpacingDp = -1
     private var lastAppliedLimitDp = -1
+    private var lastAppliedRainEnabled: Boolean? = null
 
     val naturalWidth: Int
         get() = (workspace.layoutParams as? ViewGroup.LayoutParams)?.width?.coerceAtLeast(1) ?: 1
@@ -74,6 +67,9 @@ class KeyViewerRenderer(
             trailView.isForceDarkAllowed = false
             workspace.isForceDarkAllowed = false
         }
+        workspace.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            trailBoundsDirty = true
+        }
     }
 
     fun rebuild(
@@ -90,112 +86,63 @@ class KeyViewerRenderer(
         workspace.removeAllViews()
 
         keyContainers = arrayOfNulls(mode)
-        keyLabels = arrayOfNulls(mode)
-        keyCountersTv = arrayOfNulls(mode)
         activeTrails = arrayOfNulls(mode)
 
         val keyW = dpInt(KeyViewerPreferences.FIXED_KEY_WIDTH_DP)
         val keyH = dpInt(KeyViewerPreferences.FIXED_KEY_HEIGHT_DP)
 
         for (i in 0 until mode) {
-            val container = LinearLayout(context).apply {
+            val keyCap = KeyCapView(context).apply {
                 layoutParams = FrameLayout.LayoutParams(keyW, keyH)
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-            }
-            val tvLabel = TextView(context).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-            }
-            val tvCount = FastCounterView(context).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpInt(20)).apply {
-                    bottomMargin = dpInt(4)
-                }
                 setCount(initialKeyCounts?.getOrNull(i) ?: 0)
             }
-            container.addView(tvLabel)
-            container.addView(tvCount)
-            workspace.addView(container)
-            keyContainers[i] = container
-            keyLabels[i] = tvLabel
-            keyCountersTv[i] = tvCount
+            workspace.addView(keyCap)
+            keyContainers[i] = keyCap
         }
 
         val isHorizontal = mode == 4 || mode == 6 || mode == 8 || mode == 16
-        val labelParams = if (isHorizontal) {
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        } else {
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-        val valueParams = if (isHorizontal) {
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        } else {
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
+        val is4K = mode == 4
+        val counterAlign = if (mode == 10 || mode == 12) Paint.Align.CENTER else Paint.Align.RIGHT
+        val kpsAlign = if (mode == 10 || mode == 12) Paint.Align.CENTER else if (isHorizontal) Paint.Align.RIGHT else Paint.Align.CENTER
 
-        val newKpsContainer = LinearLayout(context).apply {
-            orientation = if (isHorizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            if (isHorizontal) setPadding(dpInt(8), 0, dpInt(12), 0)
+        val newKpsBox = CounterBoxView(context).apply {
             layoutParams = FrameLayout.LayoutParams(1, keyH)
-        }
-        val newTvKpsLabel = TextView(context).apply {
-            text = context.getString(R.string.kps_label)
-            gravity = if (isHorizontal) (Gravity.START or Gravity.CENTER_VERTICAL) else Gravity.CENTER
-            includeFontPadding = false
-        }
-        val newTvKpsValue = FastCounterView(context).apply {
             formatWithComma = false
-            textAlignment = if (mode == 10 || mode == 12) Paint.Align.CENTER
-            else if (isHorizontal) Paint.Align.RIGHT else Paint.Align.CENTER
+            configureLayout(
+                label = context.getString(R.string.kps_label),
+                showLabelText = true,
+                horizontal = isHorizontal,
+                paddingLeftPx = if (isHorizontal) dpFloat(8f) else 0f,
+                paddingRightPx = if (isHorizontal) dpFloat(12f) else 0f,
+                align = kpsAlign
+            )
             setCount(initialKps)
         }
-        newKpsContainer.addView(newTvKpsLabel, labelParams)
-        newKpsContainer.addView(newTvKpsValue, valueParams)
 
-        val is4K = mode == 4
-        val newTotalContainer = LinearLayout(context).apply {
-            orientation = if (isHorizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            if (isHorizontal) setPadding(dpInt(12), 0, dpInt(8), 0)
+        val newTotalBox = CounterBoxView(context).apply {
             layoutParams = FrameLayout.LayoutParams(1, keyH)
-        }
-        val newTvTotalLabel = TextView(context).apply {
-            text = context.getString(R.string.total_label)
-            gravity = if (isHorizontal) (Gravity.START or Gravity.CENTER_VERTICAL) else Gravity.CENTER
-            includeFontPadding = false
-            visibility = if (is4K) View.GONE else View.VISIBLE
-        }
-        val totalValueParams = if (is4K) {
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        } else {
-            LinearLayout.LayoutParams(
-                if (isHorizontal) 0 else ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                if (isHorizontal) 1f else 0f
-            )
-        }
-        val newTvTotalValue = FastCounterView(context).apply {
             formatWithComma = true
-            textAlignment = if (mode == 10 || mode == 12) Paint.Align.CENTER else Paint.Align.RIGHT
+            configureLayout(
+                label = context.getString(R.string.total_label),
+                showLabelText = !is4K,
+                horizontal = isHorizontal,
+                paddingLeftPx = if (isHorizontal) dpFloat(12f) else 0f,
+                paddingRightPx = if (isHorizontal) dpFloat(8f) else 0f,
+                align = counterAlign
+            )
             setCount(initialTotal)
         }
-        newTotalContainer.addView(newTvTotalLabel, labelParams)
-        newTotalContainer.addView(newTvTotalValue, totalValueParams)
 
-        kpsContainer = newKpsContainer
-        tvKpsLabel = newTvKpsLabel
-        tvKpsValue = newTvKpsValue
-        totalContainer = newTotalContainer
-        tvTotalLabel = newTvTotalLabel
-        tvTotalValue = newTvTotalValue
+        kpsBox = newKpsBox
+        totalBox = newTotalBox
 
-        workspace.addView(newKpsContainer)
-        workspace.addView(newTotalContainer)
+        workspace.addView(newKpsBox)
+        workspace.addView(newTotalBox)
 
         lastAppliedSpacingDp = -1
         lastAppliedLimitDp = -1
+        lastAppliedRainEnabled = null
+        trailBoundsDirty = true
         applySettings(settings, inputSource, pref, forceLayout = true)
     }
 
@@ -210,45 +157,41 @@ class KeyViewerRenderer(
         val keyW = dpInt(KeyViewerPreferences.FIXED_KEY_WIDTH_DP)
         val keyH = dpInt(KeyViewerPreferences.FIXED_KEY_HEIGHT_DP)
         val spacingPx = dpInt(settings.keySpacingDp)
-        val borderPx = dpInt(settings.borderWidthDp)
+        val borderPx = dpFloat(settings.borderWidthDp.toFloat())
         val radiusPx = dpFloat(settings.cornerRadiusDp.toFloat())
         val limitPx = dpInt(settings.trailLimitDp)
 
         val typeface = buildTypeface(settings.textBold, settings.textItalic)
-        val scaledDensity = context.resources.displayMetrics.scaledDensity
+        val labelPx = spToPx(settings.textSizeSp)
+        val keyCounterPx = spToPx(settings.textSizeSp * 0.65f)
 
         for (i in 0 until keyMode) {
-            val container = keyContainers[i] ?: continue
+            val keyCap = keyContainers[i] ?: continue
             val keyColors = settings.colorsFor("key_$i")
-            val textColorState = textColorStateList(keyColors)
-
-            keyLabels[i]?.apply {
-                text = if (inputSource == KeyViewerPreferences.INPUT_KEYBOARD) {
-                    KeyNameFormatter.abbreviate(KeyViewerPreferences.getMappedKeyName(pref, keyMode, i))
-                } else {
-                    (i + 1).toString()
-                }
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.textSizeSp)
-                setTextColor(textColorState)
-                setTypeface(typeface, typeface.style)
-                paintFlags = if (settings.textUnderline) {
-                    paintFlags or Paint.UNDERLINE_TEXT_FLAG
-                } else {
-                    paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
-                }
+            val label = if (inputSource == KeyViewerPreferences.INPUT_KEYBOARD) {
+                KeyNameFormatter.abbreviate(KeyViewerPreferences.getMappedKeyName(pref, keyMode, i))
+            } else {
+                (i + 1).toString()
             }
-
-            keyCountersTv[i]?.apply {
-                setTypeface(typeface)
-                setUnderline(settings.textUnderline)
-                setTextColor(textColorState)
-                setTextSize((settings.textSizeSp * 0.65f) * scaledDensity)
-                visibility = if (settings.showKeyCounters) View.VISIBLE else View.GONE
-            }
-
-            container.background = boxSelector(keyColors, borderPx, radiusPx)
+            keyCap.configureStyle(
+                label = label,
+                typeface = typeface,
+                underline = settings.textUnderline,
+                labelSizePx = labelPx,
+                counterSizePx = keyCounterPx,
+                showKeyCounter = settings.showKeyCounters,
+                bgNormal = ThemeColorSet.parseOrDefault(keyColors.bgNormal, Color.BLACK),
+                bgPressed = ThemeColorSet.parseOrDefault(keyColors.bgPressed, Color.WHITE),
+                borderNormal = ThemeColorSet.parseOrDefault(keyColors.borderNormal, Color.WHITE),
+                borderPressed = ThemeColorSet.parseOrDefault(keyColors.borderPressed, Color.WHITE),
+                textNormal = ThemeColorSet.parseOrDefault(keyColors.textNormal, Color.WHITE),
+                textPressed = ThemeColorSet.parseOrDefault(keyColors.textPressed, Color.BLACK),
+                strokePx = borderPx,
+                radiusPx = radiusPx
+            )
         }
 
+        var layoutDirty = forceLayout
         if (forceLayout || lastAppliedSpacingDp != settings.keySpacingDp) {
             lastAppliedSpacingDp = settings.keySpacingDp
             LayoutEngine.applyLayout(
@@ -257,33 +200,58 @@ class KeyViewerRenderer(
                 keyW,
                 keyH,
                 spacingPx,
-                kpsContainer,
-                totalContainer,
+                kpsBox,
+                totalBox,
                 keyMode
             )
+            trailBoundsDirty = true
+            layoutDirty = true
         }
 
         val kpsColors = settings.colorsFor("kps")
         val totalColors = settings.colorsFor("total")
         val counterSp = if (keyMode == 10 || keyMode == 12) settings.textSizeSp * 0.7f else settings.textSizeSp
-        val counterPx = counterSp * scaledDensity
-        val counterAlign = if (keyMode == 10 || keyMode == 12) Paint.Align.CENTER else Paint.Align.RIGHT
+        val counterPx = spToPx(counterSp)
 
-        applyCounterBoxStyle(kpsContainer, tvKpsLabel, tvKpsValue, kpsColors, typeface, settings.textUnderline, counterSp, counterPx, counterAlign, borderPx, radiusPx)
-        applyCounterBoxStyle(totalContainer, tvTotalLabel, tvTotalValue, totalColors, typeface, settings.textUnderline, counterSp, counterPx, counterAlign, borderPx, radiusPx)
+        kpsBox?.configureStyle(
+            typeface = typeface,
+            underline = settings.textUnderline,
+            textSizePx = counterPx,
+            bgColor = ThemeColorSet.parseOrDefault(kpsColors.bgNormal, Color.BLACK),
+            borderColor = ThemeColorSet.parseOrDefault(kpsColors.borderNormal, Color.WHITE),
+            textColor = ThemeColorSet.parseOrDefault(kpsColors.textNormal, Color.WHITE),
+            strokePx = borderPx,
+            radiusPx = radiusPx
+        )
+        totalBox?.configureStyle(
+            typeface = typeface,
+            underline = settings.textUnderline,
+            textSizePx = counterPx,
+            bgColor = ThemeColorSet.parseOrDefault(totalColors.bgNormal, Color.BLACK),
+            borderColor = ThemeColorSet.parseOrDefault(totalColors.borderNormal, Color.WHITE),
+            textColor = ThemeColorSet.parseOrDefault(totalColors.textNormal, Color.WHITE),
+            strokePx = borderPx,
+            radiusPx = radiusPx
+        )
 
         val trailLp = trailView.layoutParams
         if (forceLayout || lastAppliedLimitDp != settings.trailLimitDp || trailLp.height != limitPx) {
             lastAppliedLimitDp = settings.trailLimitDp
             trailLp.height = limitPx
             trailView.layoutParams = trailLp
+            layoutDirty = true
+        }
+
+        if (lastAppliedRainEnabled != settings.keyRainEnabled) {
+            lastAppliedRainEnabled = settings.keyRainEnabled
+            trailView.visibility = if (settings.keyRainEnabled) View.VISIBLE else View.GONE
+            layoutDirty = true
         }
 
         val basic = settings.basicColors
         val isAdvanced = settings.colorMode == ThemeColorStore.ADVANCED
         val perKeyColors = if (isAdvanced) Array(keyMode) { settings.colorsFor("key_$it") } else null
 
-        trailView.visibility = if (settings.keyRainEnabled) View.VISIBLE else View.GONE
         trailView.setParameters(settings.trailSpeed, limitPx.toFloat())
         trailView.setThemeColors(
             ThemeColorSet.parseOrDefault(basic.trail, Color.WHITE),
@@ -297,29 +265,31 @@ class KeyViewerRenderer(
         trailView.setShadowConfig(settings.shadowEnabled, settings.performanceShadow)
         trailView.setEdgeFadeRain(settings.edgeFadeRain)
         trailView.setEdgeFadePixels(settings.edgeFadePx.toFloat())
-        rootView.requestLayout()
+
+        if (layoutDirty) {
+            rootView.requestLayout()
+        }
     }
 
     fun pressLane(lane: Int, pressTimeMs: Long, newKeyCount: Int? = null) {
-        val container = keyContainers.getOrNull(lane) ?: return
+        val keyCap = keyContainers.getOrNull(lane) ?: return
         activeTrails.getOrNull(lane)?.let { existing ->
             trailView.releaseTrail(existing, pressTimeMs)
         }
-        val geom = LayoutEngine.trailGeometry(keyMode, lane, keyContainers)
-        if (geom != null) {
-            activeTrails[lane] = trailView.addTrail(lane, geom.first, geom.second, pressTimeMs)
-        }
-        container.isPressed = true
-        if (newKeyCount != null) {
-            val tv = keyCountersTv.getOrNull(lane)
-            if (tv != null && tv.visibility == View.VISIBLE) {
-                tv.setCount(newKeyCount)
+        if (trailBoundsDirty) {
+            val laidOut = LayoutEngine.fillTrailBounds(keyMode, keyContainers, cachedTrailX, cachedTrailW)
+            if (laidOut) {
+                trailBoundsDirty = false
             }
         }
+        if (lane in 0 until cachedTrailW.size && cachedTrailW[lane] > 0f) {
+            activeTrails[lane] = trailView.addTrail(lane, cachedTrailX[lane], cachedTrailW[lane], pressTimeMs)
+        }
+        keyCap.setPressedState(true, newKeyCount)
     }
 
     fun releaseLane(lane: Int, releaseTimeMs: Long) {
-        keyContainers.getOrNull(lane)?.isPressed = false
+        keyContainers.getOrNull(lane)?.setPressedState(false)
         val trail = activeTrails.getOrNull(lane)
         if (trail != null) {
             trailView.releaseTrail(trail, releaseTimeMs)
@@ -329,71 +299,35 @@ class KeyViewerRenderer(
 
     fun releaseAllVisuals(releaseTimeMs: Long) {
         for (i in keyContainers.indices) {
-            keyContainers[i]?.isPressed = false
+            keyContainers[i]?.setPressedState(false)
             activeTrails[i]?.let { trailView.releaseTrail(it, releaseTimeMs) }
             activeTrails[i] = null
         }
     }
 
     fun updateKeyCount(lane: Int, count: Int) {
-        keyCountersTv.getOrNull(lane)?.setCount(count)
+        keyContainers.getOrNull(lane)?.setCount(count)
     }
 
     fun updateAllKeyCounts(counts: IntArray) {
         for (i in 0 until minOf(keyMode, counts.size)) {
-            keyCountersTv[i]?.setCount(counts[i])
+            keyContainers[i]?.setCount(counts[i])
         }
     }
 
     fun updateKpsAndTotal(kps: Int, total: Int) {
-        tvKpsValue?.setCount(kps)
-        tvTotalValue?.setCount(total)
+        kpsBox?.setCount(kps)
+        totalBox?.setCount(total)
     }
 
     fun release() {
         trailView.releaseResources()
         workspace.removeAllViews()
         keyContainers = emptyArray()
-        keyLabels = emptyArray()
-        keyCountersTv = emptyArray()
         activeTrails = emptyArray()
-        kpsContainer = null
-        tvKpsLabel = null
-        tvKpsValue = null
-        totalContainer = null
-        tvTotalLabel = null
-        tvTotalValue = null
-    }
-
-    private fun applyCounterBoxStyle(
-        box: LinearLayout?,
-        label: TextView?,
-        value: FastCounterView?,
-        colors: ThemeColorSet,
-        typeface: Typeface,
-        underline: Boolean,
-        sp: Float,
-        px: Float,
-        align: Paint.Align,
-        borderPx: Int,
-        radiusPx: Float
-    ) {
-        box?.background = boxSelector(colors, borderPx, radiusPx)
-        val normalColor = ThemeColorSet.parseOrDefault(colors.textNormal, Color.WHITE)
-        val pressedColor = ThemeColorSet.parseOrDefault(colors.textPressed, Color.BLACK)
-        label?.apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-            setTextColor(normalColor)
-            setTypeface(typeface, typeface.style)
-            paintFlags = if (underline) paintFlags or Paint.UNDERLINE_TEXT_FLAG else paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
-        }
-        value?.apply {
-            setTypeface(typeface)
-            setUnderline(underline)
-            setTextSize(px)
-            textAlignment = align
-            setTextColor(createTextColorStateList(normalColor, pressedColor))
-        }
+        kpsBox = null
+        totalBox = null
+        trailBoundsDirty = true
     }
 
     private fun baseFont(): Typeface {
@@ -414,40 +348,12 @@ class KeyViewerRenderer(
             italic -> Typeface.ITALIC
             else -> Typeface.NORMAL
         }
-        return Typeface.create(baseFont(), style)
+        cachedTypefaces[style]?.let { return it }
+        return Typeface.create(baseFont(), style).also { cachedTypefaces[style] = it }
     }
-
-    private fun textColorStateList(c: ThemeColorSet): ColorStateList {
-        val normal = ThemeColorSet.parseOrDefault(c.textNormal, Color.WHITE)
-        val pressed = ThemeColorSet.parseOrDefault(c.textPressed, Color.BLACK)
-        return createTextColorStateList(normal, pressed)
-    }
-
-    private fun createTextColorStateList(normalColor: Int, pressedColor: Int): ColorStateList {
-        val states = arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf())
-        val colors = intArrayOf(pressedColor, normalColor)
-        return ColorStateList(states, colors)
-    }
-
-    private fun boxSelector(c: ThemeColorSet, strokePx: Int, radiusPx: Float): StateListDrawable {
-        val bgNormal = ThemeColorSet.parseOrDefault(c.bgNormal, Color.BLACK)
-        val borderNormal = ThemeColorSet.parseOrDefault(c.borderNormal, Color.WHITE)
-        val bgPressed = ThemeColorSet.parseOrDefault(c.bgPressed, Color.WHITE)
-        val borderPressed = ThemeColorSet.parseOrDefault(c.borderPressed, Color.WHITE)
-        return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), createBoxDrawable(bgPressed, borderPressed, strokePx, radiusPx))
-            addState(intArrayOf(), createBoxDrawable(bgNormal, borderNormal, strokePx, radiusPx))
-        }
-    }
-
-    private fun createBoxDrawable(bgColor: Int, borderColor: Int, strokeWidthPx: Int, cornerRadiusPx: Float): GradientDrawable =
-        GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = cornerRadiusPx
-            setColor(bgColor)
-            setStroke(strokeWidthPx, borderColor)
-        }
 
     private fun dpInt(dp: Int): Int = (dp * context.resources.displayMetrics.density).toInt()
     private fun dpFloat(dp: Float): Float = dp * context.resources.displayMetrics.density
+    private fun spToPx(sp: Float): Float =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, context.resources.displayMetrics)
 }

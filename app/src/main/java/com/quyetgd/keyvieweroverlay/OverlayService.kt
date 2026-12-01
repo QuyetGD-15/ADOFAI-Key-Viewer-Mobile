@@ -41,9 +41,46 @@ import com.quyetgd.keyvieweroverlay.overlay.KeyViewerRenderer
 import com.quyetgd.keyvieweroverlay.uwu.UwUKeyViewerView
 import rikka.shizuku.Shizuku
 import java.lang.ref.WeakReference
-import java.util.ArrayDeque
 
 class OverlayService : Service() {
+
+    private class PrimitiveLongQueue(initialCapacity: Int = 16) {
+        private var buffer = LongArray(initialCapacity)
+        private var head = 0
+        private var tail = 0
+        private var count = 0
+
+        fun addLast(value: Long) {
+            synchronized(this) {
+                if (count == buffer.size) {
+                    val newBuf = LongArray(buffer.size * 2)
+                    val firstPart = buffer.size - head
+                    System.arraycopy(buffer, head, newBuf, 0, firstPart)
+                    if (head > 0) {
+                        System.arraycopy(buffer, 0, newBuf, firstPart, head)
+                    }
+                    buffer = newBuf
+                    head = 0
+                    tail = count
+                }
+                buffer[tail] = value
+                tail = (tail + 1) and (buffer.size - 1)
+                count++
+            }
+        }
+
+        fun pollFirstOrNow(): Long {
+            val v = synchronized(this) {
+                if (count == 0) 0L else {
+                    val item = buffer[head]
+                    head = (head + 1) and (buffer.size - 1)
+                    count--
+                    item
+                }
+            }
+            return if (v == 0L) SystemClock.uptimeMillis() else v
+        }
+    }
 
     companion object {
         @Volatile var isRunning = false
@@ -89,9 +126,12 @@ class OverlayService : Service() {
     private var isManualOverride = false
     private var lastForegroundApp = ""
     private var lastIsLandscape = false
+    private var lastObservedAppVisible = false
+    private var allowedAppsCache: Set<String> = emptySet()
 
     private val touchStateLock = Any()
     private val realMetrics = DisplayMetrics()
+    private val screenLocationTmp = IntArray(2)
     private var absMaxScreenDim = 0f
     private var absMinScreenDim = 0f
     private var cachedPhysWidth = 0f
@@ -109,14 +149,16 @@ class OverlayService : Service() {
     private var hitboxCentersY = FloatArray(0)
     private var autoHitboxEnabled = false
     private var autoHitboxDividerFraction = HitboxRepository.DEFAULT_AUTO_DIVIDER
+    private var hadActiveTouchIndicator = false
 
     private var keyCounters = IntArray(0)
     private var keyDownRunnables: Array<Runnable> = emptyArray()
     private var keyUpRunnables: Array<Runnable> = emptyArray()
-    private var queuedKeyDownTimes: Array<ArrayDeque<Long>> = emptyArray()
-    private var queuedKeyUpTimes: Array<ArrayDeque<Long>> = emptyArray()
+    private var queuedKeyDownTimes: Array<PrimitiveLongQueue> = emptyArray()
+    private var queuedKeyUpTimes: Array<PrimitiveLongQueue> = emptyArray()
 
     private lateinit var kpsTracker: KpsTracker
+    private val kpsSnapshotOut = IntArray(2)
     private var lastRenderedKps = -1
     private var lastRenderedTotal = -1
 
@@ -151,6 +193,8 @@ class OverlayService : Service() {
                             syncTouchCaptureState()
                         }
                         updateNotification()
+                    } else if (isLandscape() && !isManualOverride && allowedAppsCache.isNotEmpty() && lastForegroundApp.isNotEmpty()) {
+                        handleObservedForegroundApp(lastForegroundApp)
                     }
                 }
             } catch (_: Exception) {
@@ -175,9 +219,9 @@ class OverlayService : Service() {
     private val kpsUpdateRunnable = object : Runnable {
         override fun run() {
             val now = SystemClock.uptimeMillis()
-            val snap = kpsTracker.snapshot(now)
-            renderKpsTotalIfChanged(snap.kps, snap.total)
-            if (snap.hasActiveWindow) {
+            val hasActive = kpsTracker.fillSnapshot(now, kpsSnapshotOut)
+            renderKpsTotalIfChanged(kpsSnapshotOut[0], kpsSnapshotOut[1])
+            if (hasActive) {
                 mainHandler.postDelayed(this, 100L)
             }
         }
@@ -186,6 +230,15 @@ class OverlayService : Service() {
     private val kpsUiUpdateRunnable = Runnable {
         if (!::renderer.isInitialized) return@Runnable
         renderer.updateKpsAndTotal(lastRenderedKps, lastRenderedTotal)
+    }
+
+    private val allowedAppsPrefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == KeyViewerPreferences.KEY_ALLOWED_APPS) {
+            mainHandler.post {
+                if (!isRunning) return@post
+                refreshAllowedAppsPolicy(forcePollIfUnchanged = false)
+            }
+        }
     }
 
     private val configReceiver = object : BroadcastReceiver() {
@@ -280,8 +333,10 @@ class OverlayService : Service() {
         displayManager.registerDisplayListener(displayListener, mainHandler)
         Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
         Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
+        sharedPrefs.registerOnSharedPreferenceChangeListener(allowedAppsPrefListener)
 
-        appMonitor.start()
+        reloadAllowedAppsCache()
+        syncAppMonitorState()
         updateNotification()
     }
 
@@ -335,6 +390,14 @@ class OverlayService : Service() {
             wrapper.post { updateDisplayMetricsCache() }
             updateAccessibilityOverlayLayout()
         }
+        if (!isManualOverride && allowedAppsCache.isNotEmpty()) {
+            if (lastForegroundApp.isNotEmpty()) {
+                handleObservedForegroundApp(lastForegroundApp)
+            }
+            if (newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE && !isKeyViewerOn) {
+                appMonitor.forcePoll()
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -351,6 +414,7 @@ class OverlayService : Service() {
 
         mainHandler.removeCallbacksAndMessages(null)
         appMonitor.shutdown()
+        try { sharedPrefs.unregisterOnSharedPreferenceChangeListener(allowedAppsPrefListener) } catch (_: Exception) {}
         try { displayManager.unregisterDisplayListener(displayListener) } catch (_: Exception) {}
         Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
         Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
@@ -408,18 +472,14 @@ class OverlayService : Service() {
     private fun executeKeyboardKeyPress(lane: Int, isDown: Boolean, eventTime: Long) {
         if (!isRunning || !isOverlayShowing || lane !in 0 until keyMode) return
         if (isDown) {
-            synchronized(queuedKeyDownTimes[lane]) {
-                queuedKeyDownTimes[lane].addLast(eventTime)
-            }
+            queuedKeyDownTimes[lane].addLast(eventTime)
             laneOccupants[lane]++
             keyDownRunnables[lane].run()
             recordClickAt(SystemClock.uptimeMillis())
         } else {
             laneOccupants[lane] = (laneOccupants[lane] - 1).coerceAtLeast(0)
             if (laneOccupants[lane] == 0) {
-                synchronized(queuedKeyUpTimes[lane]) {
-                    queuedKeyUpTimes[lane].addLast(eventTime)
-                }
+                queuedKeyUpTimes[lane].addLast(eventTime)
                 keyUpRunnables[lane].run()
             }
         }
@@ -492,16 +552,13 @@ class OverlayService : Service() {
             hitboxCentersX = FloatArray(keyMode)
             hitboxCentersY = FloatArray(keyMode)
             keyCounters = loadedCounts
-            queuedKeyDownTimes = Array(keyMode) { ArrayDeque() }
-            queuedKeyUpTimes = Array(keyMode) { ArrayDeque() }
+            queuedKeyDownTimes = Array(keyMode) { PrimitiveLongQueue() }
+            queuedKeyUpTimes = Array(keyMode) { PrimitiveLongQueue() }
         }
 
         keyDownRunnables = Array(keyMode) { lane ->
             Runnable {
-                val pressTime = synchronized(queuedKeyDownTimes[lane]) {
-                    if (queuedKeyDownTimes[lane].isEmpty()) SystemClock.uptimeMillis()
-                    else queuedKeyDownTimes[lane].removeFirst()
-                }.let { if (it == 0L) SystemClock.uptimeMillis() else it }
+                val pressTime = queuedKeyDownTimes[lane].pollFirstOrNow()
 
                 keyCounters[lane]++
                 if (uwuSettings.originalEnabled) {
@@ -515,10 +572,7 @@ class OverlayService : Service() {
 
         keyUpRunnables = Array(keyMode) { lane ->
             Runnable {
-                val releaseTime = synchronized(queuedKeyUpTimes[lane]) {
-                    if (queuedKeyUpTimes[lane].isEmpty()) SystemClock.uptimeMillis()
-                    else queuedKeyUpTimes[lane].removeFirst()
-                }.let { if (it == 0L) SystemClock.uptimeMillis() else it }
+                val releaseTime = queuedKeyUpTimes[lane].pollFirstOrNow()
 
                 if (uwuSettings.originalEnabled) {
                     renderer.releaseLane(lane, releaseTime)
@@ -578,7 +632,22 @@ class OverlayService : Service() {
 
         loadHitboxesFromPrefs()
         syncTouchCaptureState()
-        if (!isManualOverride) {
+        refreshAllowedAppsPolicy(forcePollIfUnchanged = true)
+    }
+
+    private fun refreshAllowedAppsPolicy(forcePollIfUnchanged: Boolean) {
+        val prevAllowed = allowedAppsCache
+        reloadAllowedAppsCache()
+        val changed = allowedAppsCache != prevAllowed
+        if (changed) {
+            isManualOverride = false
+        }
+        syncAppMonitorState()
+        if (allowedAppsCache.isEmpty() && !isManualOverride && isKeyViewerOn) {
+            isKeyViewerOn = false
+            hideOverlay()
+            updateNotification()
+        } else if ((changed || forcePollIfUnchanged) && !isManualOverride && allowedAppsCache.isNotEmpty()) {
             lastForegroundApp = ""
             appMonitor.resetKnownApp()
             appMonitor.forcePoll()
@@ -604,15 +673,21 @@ class OverlayService : Service() {
             scaleY = settings.viewerScale
         }
         if (::uwuView.isInitialized) {
-            uwuView.applySettings(uwuSettings)
-            uwuView.apply {
-                visibility = if (uwuSettings.uwuEnabled) View.VISIBLE else View.GONE
-                pivotX = 0f
-                pivotY = 0f
-                x = uwuSettings.x
-                y = uwuSettings.y
-                scaleX = uwuSettings.scale
-                scaleY = uwuSettings.scale
+            if (uwuSettings.uwuEnabled) {
+                uwuView.apply {
+                    visibility = View.VISIBLE
+                    pivotX = 0f
+                    pivotY = 0f
+                    x = uwuSettings.x
+                    y = uwuSettings.y
+                    scaleX = uwuSettings.scale
+                    scaleY = uwuSettings.scale
+                }
+                uwuView.applySettings(uwuSettings)
+            } else {
+                uwuView.visibility = View.GONE
+                uwuView.releaseAll()
+                uwuView.unloadBitmaps()
             }
         }
     }
@@ -661,6 +736,7 @@ class OverlayService : Service() {
         val showTouches = isShowTouchesOn
         if (!overlayActive && !showTouches) return
 
+        var shouldInvalidateTouches = false
         synchronized(touchStateLock) {
             val rotation = currentHardwareRotation
             val physW = cachedPhysWidth
@@ -668,54 +744,86 @@ class OverlayService : Service() {
             val offX = cachedOffsetX
             val offY = cachedOffsetY
             val now = SystemClock.uptimeMillis()
+            val showTouchesPointLimit = SharedTouchData.points.size
+            var anyTouchVisible = false
 
-            for (i in slots.indices) {
-                val slot = slots[i]
-                var mappedX = -1f
-                var mappedY = -1f
+            if (showTouches) {
+                synchronized(SharedTouchData.lock) {
+                    for (i in slots.indices) {
+                        val slot = slots[i]
 
-                if (slot.isActive && (slot.trackingId == -1 || slot.trackingId != slot.activeTrackingId)) {
-                    val oldLane = slot.mappedLane
-                    if (oldLane in laneOccupants.indices) {
-                        laneOccupants[oldLane] = (laneOccupants[oldLane] - 1).coerceAtLeast(0)
-                        if (laneOccupants[oldLane] == 0) {
-                            postTouchKeyUp(oldLane, now)
+                        if (slot.isActive && (slot.trackingId == -1 || slot.trackingId != slot.activeTrackingId)) {
+                            val oldLane = slot.mappedLane
+                            if (oldLane in laneOccupants.indices) {
+                                laneOccupants[oldLane] = (laneOccupants[oldLane] - 1).coerceAtLeast(0)
+                                if (laneOccupants[oldLane] == 0) {
+                                    postTouchKeyUp(oldLane, now)
+                                }
+                            }
+                            slot.mappedLane = -1
+                            slot.isActive = false
+                            slot.activeTrackingId = -1
+                        }
+
+                        var mappedX = -1f
+                        var mappedY = -1f
+                        if (slot.trackingId != -1) {
+                            mappedX = HitboxLaneMapper.mapRawX(slot.x, slot.y, minX, maxX, minY, maxY, rotation, physW, offX)
+                            mappedY = HitboxLaneMapper.mapRawY(slot.x, slot.y, minX, maxX, minY, maxY, rotation, physH, offY)
+
+                            if (overlayActive && !slot.isActive && keyMode > 0) {
+                                val lane = resolveTouchLane(mappedX, mappedY, physW, offX)
+                                if (lane != -1) {
+                                    slot.mappedLane = lane
+                                    slot.isActive = true
+                                    slot.activeTrackingId = slot.trackingId
+                                    laneOccupants[lane]++
+                                    postTouchKeyDown(lane, now)
+                                    recordClickAt(now)
+                                }
+                            } else if (!overlayActive) {
+                                slot.isActive = true
+                                slot.activeTrackingId = slot.trackingId
+                            }
+                        }
+
+                        if (i < showTouchesPointLimit) {
+                            val pt = SharedTouchData.points[i]
+                            if (slot.trackingId != -1) {
+                                pt.x = mappedX
+                                pt.y = mappedY
+                                pt.isActive = true
+                                anyTouchVisible = true
+                            } else if (pt.isActive) {
+                                pt.isActive = false
+                            }
                         }
                     }
-                    slot.mappedLane = -1
-                    slot.isActive = false
-                    slot.activeTrackingId = -1
                 }
+                shouldInvalidateTouches = anyTouchVisible || hadActiveTouchIndicator
+                hadActiveTouchIndicator = anyTouchVisible
+            } else {
+                for (i in slots.indices) {
+                    val slot = slots[i]
 
-                if (slot.trackingId != -1) {
-                    mappedX = HitboxLaneMapper.mapRawX(slot.x, slot.y, minX, maxX, minY, maxY, rotation, physW, offX)
-                    mappedY = HitboxLaneMapper.mapRawY(slot.x, slot.y, minX, maxX, minY, maxY, rotation, physH, offY)
-
-                    if (overlayActive && !slot.isActive && keyMode > 0) {
-                        val lane = if (autoHitboxEnabled) {
-                            HitboxLaneMapper.chooseAutoLane(
-                                x = mappedX,
-                                physWidth = physW,
-                                offsetX = offX,
-                                dividerFraction = autoHitboxDividerFraction,
-                                keyMode = keyMode,
-                                laneOccupants = laneOccupants
-                            )
-                        } else {
-                            HitboxLaneMapper.chooseCustomLane(
-                                x = mappedX,
-                                y = mappedY,
-                                keyMode = keyMode,
-                                hitboxLeft = hitboxLeft,
-                                hitboxRight = hitboxRight,
-                                hitboxTop = hitboxTop,
-                                hitboxBottom = hitboxBottom,
-                                hitboxCentersX = hitboxCentersX,
-                                hitboxCentersY = hitboxCentersY,
-                                laneOccupants = laneOccupants
-                            )
+                    if (slot.isActive && (slot.trackingId == -1 || slot.trackingId != slot.activeTrackingId)) {
+                        val oldLane = slot.mappedLane
+                        if (oldLane in laneOccupants.indices) {
+                            laneOccupants[oldLane] = (laneOccupants[oldLane] - 1).coerceAtLeast(0)
+                            if (laneOccupants[oldLane] == 0) {
+                                postTouchKeyUp(oldLane, now)
+                            }
                         }
+                        slot.mappedLane = -1
+                        slot.isActive = false
+                        slot.activeTrackingId = -1
+                    }
 
+                    // Skip raw->screen math for held fingers once their lane is already assigned.
+                    if (slot.trackingId != -1 && overlayActive && !slot.isActive && keyMode > 0) {
+                        val mappedX = HitboxLaneMapper.mapRawX(slot.x, slot.y, minX, maxX, minY, maxY, rotation, physW, offX)
+                        val mappedY = HitboxLaneMapper.mapRawY(slot.x, slot.y, minX, maxX, minY, maxY, rotation, physH, offY)
+                        val lane = resolveTouchLane(mappedX, mappedY, physW, offX)
                         if (lane != -1) {
                             slot.mappedLane = lane
                             slot.isActive = true
@@ -724,42 +832,48 @@ class OverlayService : Service() {
                             postTouchKeyDown(lane, now)
                             recordClickAt(now)
                         }
-                    } else if (!overlayActive) {
-                        // In show-touches-only mode, track active touch indicator without firing key presses.
-                        slot.isActive = true
-                        slot.activeTrackingId = slot.trackingId
-                    }
-                }
-
-                if (showTouches && i < SharedTouchData.points.size) {
-                    val pt = SharedTouchData.points[i]
-                    if (slot.trackingId != -1) {
-                        pt.x = mappedX
-                        pt.y = mappedY
-                        pt.isActive = true
-                    } else {
-                        pt.isActive = false
                     }
                 }
             }
         }
 
-        if (showTouches) {
+        if (shouldInvalidateTouches) {
             SharedTouchData.invalidateCallback?.invoke()
         }
     }
 
-    private fun postTouchKeyDown(lane: Int, eventTime: Long) {
-        synchronized(queuedKeyDownTimes[lane]) {
-            queuedKeyDownTimes[lane].addLast(eventTime)
+    private fun resolveTouchLane(mappedX: Float, mappedY: Float, physW: Float, offX: Float): Int =
+        if (autoHitboxEnabled) {
+            HitboxLaneMapper.chooseAutoLane(
+                x = mappedX,
+                physWidth = physW,
+                offsetX = offX,
+                dividerFraction = autoHitboxDividerFraction,
+                keyMode = keyMode,
+                laneOccupants = laneOccupants
+            )
+        } else {
+            HitboxLaneMapper.chooseCustomLane(
+                x = mappedX,
+                y = mappedY,
+                keyMode = keyMode,
+                hitboxLeft = hitboxLeft,
+                hitboxRight = hitboxRight,
+                hitboxTop = hitboxTop,
+                hitboxBottom = hitboxBottom,
+                hitboxCentersX = hitboxCentersX,
+                hitboxCentersY = hitboxCentersY,
+                laneOccupants = laneOccupants
+            )
         }
+
+    private fun postTouchKeyDown(lane: Int, eventTime: Long) {
+        queuedKeyDownTimes[lane].addLast(eventTime)
         mainHandler.post(keyDownRunnables[lane])
     }
 
     private fun postTouchKeyUp(lane: Int, eventTime: Long) {
-        synchronized(queuedKeyUpTimes[lane]) {
-            queuedKeyUpTimes[lane].addLast(eventTime)
-        }
+        queuedKeyUpTimes[lane].addLast(eventTime)
         mainHandler.post(keyUpRunnables[lane])
     }
 
@@ -794,7 +908,10 @@ class OverlayService : Service() {
     }
 
     private fun clearTouchIndicator() {
-        for (pt in SharedTouchData.points) pt.isActive = false
+        synchronized(SharedTouchData.lock) {
+            for (pt in SharedTouchData.points) pt.isActive = false
+        }
+        hadActiveTouchIndicator = false
         SharedTouchData.invalidateCallback?.invoke()
     }
 
@@ -808,23 +925,61 @@ class OverlayService : Service() {
         if (!force && kps == lastRenderedKps && total == lastRenderedTotal) return
         lastRenderedKps = kps
         lastRenderedTotal = total
-        mainHandler.removeCallbacks(kpsUiUpdateRunnable)
-        mainHandler.post(kpsUiUpdateRunnable)
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (::renderer.isInitialized) {
+                renderer.updateKpsAndTotal(kps, total)
+            }
+        } else {
+            mainHandler.removeCallbacks(kpsUiUpdateRunnable)
+            mainHandler.post(kpsUiUpdateRunnable)
+        }
+    }
+
+    private fun reloadAllowedAppsCache() {
+        allowedAppsCache = sharedPrefs.getStringSet(KeyViewerPreferences.KEY_ALLOWED_APPS, emptySet())
+            .orEmpty()
+            .toHashSet()
+    }
+
+    private fun syncAppMonitorState() {
+        if (allowedAppsCache.isNotEmpty()) {
+            appMonitor.start()
+        } else {
+            appMonitor.stop()
+        }
+    }
+
+    fun onAppVisibilityChanged() {
+        mainHandler.post {
+            if (!isRunning || isManualOverride || allowedAppsCache.isEmpty()) return@post
+            if (lastForegroundApp.isNotEmpty()) {
+                handleObservedForegroundApp(lastForegroundApp)
+            }
+            if (!AppState.isAppVisible) {
+                appMonitor.forcePoll()
+            }
+        }
     }
 
     private fun handleObservedForegroundApp(currentApp: String) {
         val isLandscape = isLandscape()
+        val appVisible = AppState.isAppVisible
         if (currentApp != lastForegroundApp) {
             isManualOverride = false
         }
-        if (currentApp == lastForegroundApp && isLandscape == lastIsLandscape) return
+        if (currentApp == lastForegroundApp &&
+            isLandscape == lastIsLandscape &&
+            appVisible == lastObservedAppVisible
+        ) {
+            return
+        }
 
         lastForegroundApp = currentApp
         lastIsLandscape = isLandscape
+        lastObservedAppVisible = appVisible
 
         if (isManualOverride) return
-        val allowedApps = sharedPrefs.getStringSet(KeyViewerPreferences.KEY_ALLOWED_APPS, emptySet()).orEmpty()
-        val shouldShow = currentApp.isNotEmpty() && allowedApps.contains(currentApp) && isLandscape && !AppState.isAppVisible
+        val shouldShow = currentApp.isNotEmpty() && allowedAppsCache.contains(currentApp) && isLandscape && !appVisible
 
         if (shouldShow && !isKeyViewerOn) {
             isKeyViewerOn = true
@@ -860,10 +1015,9 @@ class OverlayService : Service() {
             var offX = 0f
             var offY = 0f
             if (isOverlayShowing && ::wrapper.isInitialized && wrapper.parent != null) {
-                val loc = IntArray(2)
-                wrapper.getLocationOnScreen(loc)
-                offX = loc[0].toFloat()
-                offY = loc[1].toFloat()
+                wrapper.getLocationOnScreen(screenLocationTmp)
+                offX = screenLocationTmp[0].toFloat()
+                offY = screenLocationTmp[1].toFloat()
             }
 
             synchronized(touchStateLock) {

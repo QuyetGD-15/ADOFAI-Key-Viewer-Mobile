@@ -202,6 +202,44 @@ class TouchAccessibilitySetup(
 
     private var foreground = false
     private var requesting = false
+    private var lastStateSignature = Int.MIN_VALUE
+    private var boundViews: CardViews? = null
+    private var viewsBoundAttempted = false
+
+    private class CardViews(
+        val cardShizuku: View,
+        val cardAccessibility: View,
+        val headerShizuku: View,
+        val headerAccessibility: View,
+        val detailsShizuku: View,
+        val detailsAccessibility: View,
+        val infoShizuku: View,
+        val infoAccessibility: View,
+        val dotShizuku: View,
+        val dotAccessibility: View,
+        val tvTitle: TextView,
+        val tvShizukuStatus: TextView,
+        val btnCheck: Button,
+        val tvAccessibilityStatus: TextView,
+        val btnAccessibility: Button,
+        val cardBattery: View?,
+        val headerBattery: View?,
+        val detailsBattery: View?,
+        val infoBattery: View?,
+        val dotBattery: View?,
+        val tvBatteryStatus: TextView?,
+        val btnBatteryInfo: Button?,
+        val btnBatterySettings: Button?,
+        val cardNotifications: View?,
+        val headerNotifications: View?,
+        val detailsNotifications: View?,
+        val infoNotifications: View?,
+        val dotNotifications: View?,
+        val tvNotificationsStatus: TextView?,
+        val btnNotificationsInfo: Button?,
+        val btnNotifications: Button?
+    )
+
     private val permissionListener = Shizuku.OnRequestPermissionResultListener { code, _ ->
         if (code == REQUEST_CODE) {
             requesting = false
@@ -258,72 +296,157 @@ class TouchAccessibilitySetup(
         showDetails(touch = true)
     }
 
+    private fun ensureViewsBound(): CardViews? {
+        boundViews?.let { return it }
+        if (viewsBoundAttempted) return null
+        viewsBoundAttempted = true
+        val cardShizuku = activity.findViewById<View?>(R.id.cardShizuku) ?: return null
+        val cardBattery = activity.findViewById<View?>(R.id.cardBattery)
+        val cardNotifications = activity.findViewById<View?>(R.id.cardNotifications)
+
+        val btnBatteryInfo = activity.findViewById<Button?>(R.id.btnBatteryInfo)?.apply {
+            setOnClickListener { showBatteryDetails() }
+        }
+        val btnBatterySettings = activity.findViewById<Button?>(R.id.btnBatterySettings)?.apply {
+            setText(R.string.permission_battery_fix_now)
+            setOnClickListener { openBatterySettings(activity) }
+        }
+        val btnNotificationsInfo = activity.findViewById<Button?>(R.id.btnNotificationsInfo)?.apply {
+            setOnClickListener { showNotificationDetails() }
+        }
+        val btnNotifications = activity.findViewById<Button?>(R.id.btnNotifications)?.apply {
+            setOnClickListener {
+                val callback = onRequestNotifications
+                if (callback != null) {
+                    callback.invoke()
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    handleNotificationPermissionAction(activity) {
+                        ActivityCompat.requestPermissions(
+                            activity,
+                            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                            REQUEST_NOTIFICATIONS_FALLBACK
+                        )
+                    }
+                }
+            }
+        }
+
+        return CardViews(
+            cardShizuku = cardShizuku,
+            cardAccessibility = activity.findViewById(R.id.cardAccessibility),
+            headerShizuku = activity.findViewById(R.id.permissionShizukuHeader),
+            headerAccessibility = activity.findViewById(R.id.permissionAccessibilityHeader),
+            detailsShizuku = activity.findViewById(R.id.detailsShizuku),
+            detailsAccessibility = activity.findViewById(R.id.detailsAccessibility),
+            infoShizuku = activity.findViewById(R.id.btnTouchInfo),
+            infoAccessibility = activity.findViewById(R.id.btnAccessibilityInfo),
+            dotShizuku = activity.findViewById(R.id.dotShizukuStatus),
+            dotAccessibility = activity.findViewById(R.id.dotAccessibilityStatus),
+            tvTitle = activity.findViewById(R.id.tvStatus),
+            tvShizukuStatus = activity.findViewById(R.id.tvShizukuStatus),
+            btnCheck = activity.findViewById(R.id.btnCheck),
+            tvAccessibilityStatus = activity.findViewById(R.id.tvAccessibilityStatus),
+            btnAccessibility = activity.findViewById(R.id.btnAccessibility),
+            cardBattery = cardBattery,
+            headerBattery = activity.findViewById(R.id.permissionBatteryHeader),
+            detailsBattery = activity.findViewById(R.id.detailsBattery),
+            infoBattery = activity.findViewById(R.id.btnBatteryInfo),
+            dotBattery = activity.findViewById(R.id.dotBatteryStatus),
+            tvBatteryStatus = activity.findViewById(R.id.tvBatteryStatus),
+            btnBatteryInfo = btnBatteryInfo,
+            btnBatterySettings = btnBatterySettings,
+            cardNotifications = cardNotifications,
+            headerNotifications = activity.findViewById(R.id.permissionNotificationsHeader),
+            detailsNotifications = activity.findViewById(R.id.detailsNotifications),
+            infoNotifications = activity.findViewById(R.id.btnNotificationsInfo),
+            dotNotifications = activity.findViewById(R.id.dotNotificationsStatus),
+            tvNotificationsStatus = activity.findViewById(R.id.tvNotificationsStatus),
+            btnNotificationsInfo = btnNotificationsInfo,
+            btnNotifications = btnNotifications
+        ).also { boundViews = it }
+    }
+
     fun updateCards() {
+        val views = ensureViewsBound() ?: return
         val touch = isTouch()
-        val permitted = hasPermission()
+        val avail = if (touch) available() else false
+        val permitted = if (avail) hasPermission() else false
         val ready = TouchRendererService.isReady(activity)
-        val enabled = TouchRendererService.isEnabled(activity)
+        val enabled = if (ready) true else TouchRendererService.isEnabled(activity)
+        val batteryState = BatteryOptimizationHelper.readState(activity)
+        val notifMissing = !isNotificationPermissionGranted(activity)
 
-        activity.findViewById<View>(R.id.cardShizuku).visibility =
-            if (touch) View.VISIBLE else View.GONE
-        activity.findViewById<View>(R.id.cardAccessibility).visibility = View.VISIBLE
+        val signature = (if (touch) 1 shl 0 else 0) or
+            (if (avail) 1 shl 1 else 0) or
+            (if (permitted) 1 shl 2 else 0) or
+            (if (requesting) 1 shl 3 else 0) or
+            (if (ready) 1 shl 4 else 0) or
+            (if (enabled) 1 shl 5 else 0) or
+            (if (batteryState.isUnrestricted) 1 shl 6 else 0) or
+            (if (batteryState.backgroundRestricted) 1 shl 7 else 0) or
+            (if (notifMissing) 1 shl 8 else 0)
+        if (signature == lastStateSignature) return
+        lastStateSignature = signature
 
-        activity.findViewById<TextView>(R.id.tvStatus).setText(R.string.permission_shizuku_title)
-        activity.findViewById<TextView>(R.id.tvShizukuStatus).setText(
+        views.cardShizuku.visibility = if (touch) View.VISIBLE else View.GONE
+        views.cardAccessibility.visibility = View.VISIBLE
+
+        views.tvTitle.setText(R.string.permission_shizuku_title)
+        views.tvShizukuStatus.setText(
             when {
-                !available() -> R.string.permission_shizuku_unavailable
+                !avail -> R.string.permission_shizuku_unavailable
                 permitted -> R.string.permission_shizuku_ready
                 requesting -> R.string.shizuku_requesting_permission
                 else -> R.string.permission_shizuku_required
             }
         )
-        activity.findViewById<Button>(R.id.btnCheck).apply {
+        views.btnCheck.apply {
             setText(
                 when {
                     requesting -> R.string.shizuku_requesting_permission
-                    !available() || permitted -> R.string.permission_open_shizuku
+                    !avail || permitted -> R.string.permission_open_shizuku
                     else -> R.string.permission_shizuku_allow
                 }
             )
             isEnabled = touch && !requesting
         }
 
-        activity.findViewById<TextView>(R.id.tvAccessibilityStatus).setText(
+        views.tvAccessibilityStatus.setText(
             when {
                 ready -> R.string.overlay_accessibility_connected
                 enabled -> R.string.overlay_accessibility_connecting
                 else -> R.string.overlay_accessibility_required
             }
         )
-        activity.findViewById<Button>(R.id.btnAccessibility).apply {
+        views.btnAccessibility.apply {
             setText(if (enabled) R.string.permission_manage else R.string.permission_open_settings)
             isEnabled = true
         }
 
         renderCard(
-            cardId = R.id.cardShizuku,
-            headerId = R.id.permissionShizukuHeader,
-            detailsId = R.id.detailsShizuku,
-            infoId = R.id.btnTouchInfo,
-            dotId = R.id.dotShizukuStatus,
-            statusId = R.id.tvShizukuStatus,
+            card = views.cardShizuku,
+            header = views.headerShizuku,
+            details = views.detailsShizuku,
+            info = views.infoShizuku,
+            dot = views.dotShizuku,
+            status = views.tvShizukuStatus,
             titleId = R.string.permission_shizuku_title,
             ready = permitted,
             colorId = when {
                 !touch -> R.color.permission_inactive
                 permitted -> R.color.permission_ready
-                requesting && available() -> R.color.permission_connecting
+                requesting && avail -> R.color.permission_connecting
                 else -> R.color.permission_missing
             },
             kind = CardKind.SHIZUKU
         )
         renderCard(
-            cardId = R.id.cardAccessibility,
-            headerId = R.id.permissionAccessibilityHeader,
-            detailsId = R.id.detailsAccessibility,
-            infoId = R.id.btnAccessibilityInfo,
-            dotId = R.id.dotAccessibilityStatus,
-            statusId = R.id.tvAccessibilityStatus,
+            card = views.cardAccessibility,
+            header = views.headerAccessibility,
+            details = views.detailsAccessibility,
+            info = views.infoAccessibility,
+            dot = views.dotAccessibility,
+            status = views.tvAccessibilityStatus,
             titleId = R.string.overlay_accessibility_title,
             ready = ready,
             colorId = when {
@@ -334,38 +457,35 @@ class TouchAccessibilitySetup(
             kind = CardKind.ACCESSIBILITY
         )
 
-        updateBatteryCard()
-        updateNotificationsCard()
+        updateBatteryCard(views, batteryState)
+        updateNotificationsCard(views, notifMissing)
     }
 
-    private fun updateBatteryCard() {
-        val card = activity.findViewById<View?>(R.id.cardBattery) ?: return
-        val state = BatteryOptimizationHelper.readState(activity)
+    private fun updateBatteryCard(views: CardViews, state: com.quyetgd.keyvieweroverlay.permissions.BatteryOptimizationState) {
+        val card = views.cardBattery ?: return
+        val header = views.headerBattery ?: return
+        val details = views.detailsBattery ?: return
+        val info = views.infoBattery ?: return
+        val dot = views.dotBattery ?: return
+        val status = views.tvBatteryStatus ?: return
         val ready = state.isUnrestricted
 
         card.visibility = View.VISIBLE
-        activity.findViewById<TextView>(R.id.tvBatteryStatus).setText(
+        status.setText(
             when {
                 ready -> R.string.permission_battery_ready
                 state.backgroundRestricted -> R.string.permission_battery_restricted
                 else -> R.string.permission_battery_needed
             }
         )
-        activity.findViewById<Button>(R.id.btnBatteryInfo).setOnClickListener {
-            showBatteryDetails()
-        }
-        activity.findViewById<Button>(R.id.btnBatterySettings).apply {
-            setText(R.string.permission_battery_fix_now)
-            setOnClickListener { openBatterySettings(activity) }
-        }
 
         renderCard(
-            cardId = R.id.cardBattery,
-            headerId = R.id.permissionBatteryHeader,
-            detailsId = R.id.detailsBattery,
-            infoId = R.id.btnBatteryInfo,
-            dotId = R.id.dotBatteryStatus,
-            statusId = R.id.tvBatteryStatus,
+            card = card,
+            header = header,
+            details = details,
+            info = info,
+            dot = dot,
+            status = status,
             titleId = R.string.permission_battery_title,
             ready = ready,
             colorId = when {
@@ -377,36 +497,24 @@ class TouchAccessibilitySetup(
         )
     }
 
-    private fun updateNotificationsCard() {
-        val card = activity.findViewById<View?>(R.id.cardNotifications) ?: return
-        val missing = !isNotificationPermissionGranted(activity)
+    private fun updateNotificationsCard(views: CardViews, missing: Boolean) {
+        val card = views.cardNotifications ?: return
         card.visibility = if (missing) View.VISIBLE else View.GONE
         if (!missing) return
 
-        activity.findViewById<Button>(R.id.btnNotificationsInfo).setOnClickListener {
-            showNotificationDetails()
-        }
-        activity.findViewById<Button>(R.id.btnNotifications).setOnClickListener {
-            val callback = onRequestNotifications
-            if (callback != null) {
-                callback.invoke()
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                handleNotificationPermissionAction(activity) {
-                    ActivityCompat.requestPermissions(
-                        activity,
-                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                        REQUEST_NOTIFICATIONS_FALLBACK
-                    )
-                }
-            }
-        }
+        val header = views.headerNotifications ?: return
+        val details = views.detailsNotifications ?: return
+        val info = views.infoNotifications ?: return
+        val dot = views.dotNotifications ?: return
+        val status = views.tvNotificationsStatus ?: return
+
         renderCard(
-            cardId = R.id.cardNotifications,
-            headerId = R.id.permissionNotificationsHeader,
-            detailsId = R.id.detailsNotifications,
-            infoId = R.id.btnNotificationsInfo,
-            dotId = R.id.dotNotificationsStatus,
-            statusId = R.id.tvNotificationsStatus,
+            card = card,
+            header = header,
+            details = details,
+            info = info,
+            dot = dot,
+            status = status,
             titleId = R.string.permission_notifications_title,
             ready = false,
             colorId = R.color.permission_missing,
@@ -416,27 +524,24 @@ class TouchAccessibilitySetup(
 
     /** Presentation only: never mutates readiness or stores collapse state. */
     private fun renderCard(
-        cardId: Int,
-        headerId: Int,
-        detailsId: Int,
-        infoId: Int,
-        dotId: Int,
-        statusId: Int,
+        card: View,
+        header: View,
+        details: View,
+        info: View,
+        dot: View,
+        status: TextView,
         titleId: Int,
         ready: Boolean,
         colorId: Int,
         kind: CardKind
     ) {
-        val card = activity.findViewById<View>(cardId)
-        val header = activity.findViewById<View>(headerId)
-        val status = activity.findViewById<TextView>(statusId)
         val color = ContextCompat.getColor(activity, colorId)
         if (kind != CardKind.NOTIFICATIONS) {
             status.setTextColor(color)
         }
-        activity.findViewById<View>(dotId).backgroundTintList = ColorStateList.valueOf(color)
-        activity.findViewById<View>(detailsId).visibility = if (ready) View.GONE else View.VISIBLE
-        activity.findViewById<View>(infoId).visibility = if (ready) View.GONE else View.VISIBLE
+        dot.backgroundTintList = ColorStateList.valueOf(color)
+        details.visibility = if (ready) View.GONE else View.VISIBLE
+        info.visibility = if (ready) View.GONE else View.VISIBLE
         (card as? MaterialCardView)?.strokeColor = when {
             ready -> 0x2A81C784
             colorId == R.color.permission_connecting -> 0x66FFD54F

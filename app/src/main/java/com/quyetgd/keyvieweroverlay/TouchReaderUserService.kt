@@ -17,6 +17,7 @@ import kotlin.system.exitProcess
 @Keep
 class TouchReaderUserService @Keep constructor() : ITouchReaderService.Stub() {
 
+    private val wakeSignalByte = byteArrayOf(1)
     private val stateLock = Any()
     @Volatile
     private var destroyed = false
@@ -113,8 +114,12 @@ class TouchReaderUserService @Keep constructor() : ITouchReaderService.Stub() {
 
     private fun runTouchLoop(devicePath: String, writePfd: ParcelFileDescriptor, generation: Int) {
         try {
-            Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY)
+            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
         } catch (_: Exception) {
+            try {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY)
+            } catch (_: Exception) {
+            }
         }
 
         var evdevFd: FileDescriptor? = null
@@ -253,7 +258,7 @@ class TouchReaderUserService @Keep constructor() : ITouchReaderService.Stub() {
     private fun signalWake(fd: FileDescriptor?) {
         if (fd == null) return
         try {
-            Os.write(fd, byteArrayOf(1), 0, 1)
+            Os.write(fd, wakeSignalByte, 0, 1)
         } catch (_: Exception) {
         }
     }

@@ -277,14 +277,7 @@ class TouchCaptureManager(
     }
 
     private fun openShizukuProcess(cmd: Array<String>): Process {
-        val newProcessMethod = Shizuku::class.java.getDeclaredMethod(
-            "newProcess",
-            Array<String>::class.java,
-            Array<String>::class.java,
-            String::class.java
-        )
-        newProcessMethod.isAccessible = true
-        return newProcessMethod.invoke(null, cmd, null, null) as Process
+        return shizukuNewProcessMethod.invoke(null, cmd, null, null) as Process
     }
 
     private fun readShizukuCommandText(command: String): String {
@@ -476,7 +469,14 @@ class TouchCaptureManager(
         }
 
         val readerThread = Thread({
-            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY)
+            try {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY)
+            } catch (_: Exception) {
+                try {
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY)
+                } catch (_: Exception) {
+                }
+            }
             try {
                 val buffer = ByteArray(packetSize * 128)
                 var offset = 0
@@ -509,7 +509,7 @@ class TouchCaptureManager(
                 cleanupReaderAfterExit(gen)
             }
         }, "TouchBinaryReader").apply {
-            priority = Thread.NORM_PRIORITY
+            priority = Thread.MAX_PRIORITY
         }
 
         synchronized(readerLock) {
@@ -539,7 +539,14 @@ class TouchCaptureManager(
         }
 
         val readerThread = Thread({
-            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY)
+            try {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY)
+            } catch (_: Exception) {
+                try {
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY)
+                } catch (_: Exception) {
+                }
+            }
             var inputStream: InputStream? = null
             try {
                 val process = openShizukuProcess(arrayOf("sh", "-c", "getevent ${device.path}"))
@@ -617,7 +624,7 @@ class TouchCaptureManager(
                 cleanupReaderAfterExit(gen)
             }
         }, "TouchGeteventReader").apply {
-            priority = Thread.NORM_PRIORITY
+            priority = Thread.MAX_PRIORITY
         }
 
         synchronized(readerLock) {
@@ -656,5 +663,14 @@ class TouchCaptureManager(
         private const val TAG = "TouchReader"
         private const val USER_SERVICE_TIMEOUT_MS = 2500L
         private const val RETRY_DELAY_MS = 1000L
+
+        private val shizukuNewProcessMethod by lazy {
+            Shizuku::class.java.getDeclaredMethod(
+                "newProcess",
+                Array<String>::class.java,
+                Array<String>::class.java,
+                String::class.java
+            ).apply { isAccessible = true }
+        }
     }
 }

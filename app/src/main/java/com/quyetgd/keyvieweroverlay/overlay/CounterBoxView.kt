@@ -1,0 +1,300 @@
+package com.quyetgd.keyvieweroverlay.overlay
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.util.AttributeSet
+import android.view.View
+
+/**
+ * Single-view replacement for the KPS / Total counter box (`LinearLayout + TextView + FastCounterView`).
+ * Avoids layout passes and allocates zero objects when counter values update during gameplay.
+ */
+class CounterBoxView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : View(context, attrs, defStyleAttr) {
+
+    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val boxRect = RectF()
+
+    private var labelText: String = ""
+    private var showLabel = true
+    private var horizontalLayout = true
+    private var padLeftPx = 0f
+    private var padRightPx = 0f
+
+    private var labelWidth = 0f
+    private var labelAscent = 0f
+    private var labelDescent = 0f
+
+    private val digitChars = CharArray(16)
+    private var charCount = 0
+    private var currentValue = -1
+    private var valueWidth = 0f
+    private var valueAscent = 0f
+    private var valueDescent = 0f
+
+    var formatWithComma = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (currentValue >= 0) {
+                rebuildDigits()
+                invalidate()
+            }
+        }
+
+    var valueAlign: Paint.Align = Paint.Align.RIGHT
+        set(value) {
+            if (field == value) return
+            field = value
+            valuePaint.textAlign = value
+            invalidate()
+        }
+
+    private var bgColor = Color.BLACK
+    private var borderColor = Color.WHITE
+    private var textColor = Color.WHITE
+    private var strokeWidthPx = 0f
+    private var cornerRadiusPx = 0f
+    private var drawCornerRadiusPx = 0f
+
+    override fun hasOverlappingRendering(): Boolean = false
+
+    fun configureLayout(
+        label: String,
+        showLabelText: Boolean,
+        horizontal: Boolean,
+        paddingLeftPx: Float,
+        paddingRightPx: Float,
+        align: Paint.Align
+    ) {
+        labelText = label
+        showLabel = showLabelText
+        horizontalLayout = horizontal
+        padLeftPx = paddingLeftPx
+        padRightPx = paddingRightPx
+        valueAlign = align
+        labelPaint.textAlign = if (horizontal) Paint.Align.LEFT else Paint.Align.CENTER
+        refreshLabelMetrics()
+        invalidate()
+    }
+
+    fun configureStyle(
+        typeface: Typeface,
+        underline: Boolean,
+        textSizePx: Float,
+        bgColor: Int,
+        borderColor: Int,
+        textColor: Int,
+        strokePx: Float,
+        radiusPx: Float
+    ) {
+        var changed = false
+        var metricsDirty = false
+
+        if (labelPaint.typeface != typeface) {
+            labelPaint.typeface = typeface
+            valuePaint.typeface = typeface
+            metricsDirty = true
+            changed = true
+        }
+        if (labelPaint.isUnderlineText != underline) {
+            labelPaint.isUnderlineText = underline
+            valuePaint.isUnderlineText = underline
+            changed = true
+        }
+        if (labelPaint.textSize != textSizePx) {
+            labelPaint.textSize = textSizePx
+            valuePaint.textSize = textSizePx
+            metricsDirty = true
+            changed = true
+        }
+        if (this.bgColor != bgColor || this.borderColor != borderColor || this.textColor != textColor) {
+            this.bgColor = bgColor
+            this.borderColor = borderColor
+            this.textColor = textColor
+            changed = true
+        }
+        if (strokeWidthPx != strokePx || cornerRadiusPx != radiusPx) {
+            strokeWidthPx = strokePx
+            cornerRadiusPx = radiusPx
+            borderPaint.strokeWidth = strokePx
+            updateBoxBounds(width.toFloat(), height.toFloat())
+            changed = true
+        }
+        if (metricsDirty) {
+            refreshLabelMetrics()
+            refreshValueMetrics()
+        }
+        if (changed) {
+            invalidate()
+        }
+    }
+
+    fun setCount(value: Int) {
+        val safe = value.coerceAtLeast(0)
+        if (currentValue == safe) return
+        currentValue = safe
+        rebuildDigits()
+        invalidate()
+    }
+
+    private fun rebuildDigits() {
+        var temp = currentValue
+        charCount = 0
+        if (temp <= 0) {
+            digitChars[0] = '0'
+            charCount = 1
+        } else {
+            var digitIndex = 0
+            while (temp > 0 && charCount < digitChars.size - 1) {
+                if (formatWithComma && digitIndex > 0 && digitIndex % 3 == 0) {
+                    digitChars[charCount++] = ','
+                }
+                digitChars[charCount++] = (temp % 10 + '0'.code).toChar()
+                temp /= 10
+                digitIndex++
+            }
+            for (i in 0 until charCount / 2) {
+                val t = digitChars[i]
+                digitChars[i] = digitChars[charCount - 1 - i]
+                digitChars[charCount - 1 - i] = t
+            }
+        }
+        valueWidth = if (charCount > 0) valuePaint.measureText(digitChars, 0, charCount) else 0f
+    }
+
+    private fun refreshLabelMetrics() {
+        labelWidth = if (showLabel && labelText.isNotEmpty()) labelPaint.measureText(labelText) else 0f
+        labelAscent = labelPaint.ascent()
+        labelDescent = labelPaint.descent()
+    }
+
+    private fun refreshValueMetrics() {
+        valueWidth = if (charCount > 0) valuePaint.measureText(digitChars, 0, charCount) else 0f
+        valueAscent = valuePaint.ascent()
+        valueDescent = valuePaint.descent()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateBoxBounds(w.toFloat(), h.toFloat())
+    }
+
+    private fun updateBoxBounds(w: Float, h: Float) {
+        val halfStroke = strokeWidthPx * 0.5f
+        boxRect.set(halfStroke, halfStroke, (w - halfStroke).coerceAtLeast(halfStroke), (h - halfStroke).coerceAtLeast(halfStroke))
+        drawCornerRadiusPx = if (cornerRadiusPx > 0f) (cornerRadiusPx - halfStroke).coerceAtLeast(0f) else 0f
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        if (Color.alpha(bgColor) > 0) {
+            bgPaint.color = bgColor
+            if (drawCornerRadiusPx > 0f) {
+                canvas.drawRoundRect(boxRect, drawCornerRadiusPx, drawCornerRadiusPx, bgPaint)
+            } else {
+                canvas.drawRect(boxRect, bgPaint)
+            }
+        }
+
+        if (strokeWidthPx > 0f && Color.alpha(borderColor) > 0) {
+            borderPaint.color = borderColor
+            if (drawCornerRadiusPx > 0f) {
+                canvas.drawRoundRect(boxRect, drawCornerRadiusPx, drawCornerRadiusPx, borderPaint)
+            } else {
+                canvas.drawRect(boxRect, borderPaint)
+            }
+        }
+
+        if (Color.alpha(textColor) == 0) return
+        labelPaint.color = textColor
+        valuePaint.color = textColor
+
+        if (horizontalLayout) {
+            val contentW = (w - padLeftPx - padRightPx).coerceAtLeast(1f)
+            val labelDrawW = if (showLabel && labelText.isNotEmpty()) {
+                val ly = h * 0.5f - (labelAscent + labelDescent) * 0.5f
+                canvas.drawText(labelText, padLeftPx, ly, labelPaint)
+                labelWidth
+            } else {
+                0f
+            }
+
+            if (charCount > 0) {
+                val valueAreaW = (contentW - labelDrawW).coerceAtLeast(1f)
+                val maxW = valueAreaW * 0.9f
+                val vy = h * 0.5f - (valueAscent + valueDescent) * 0.5f
+                val vx = when (valueAlign) {
+                    Paint.Align.LEFT -> padLeftPx + labelDrawW + valueAreaW * 0.05f
+                    Paint.Align.RIGHT -> w - padRightPx - valueAreaW * 0.05f
+                    else -> padLeftPx + labelDrawW + valueAreaW * 0.5f
+                }
+                if (valueWidth > maxW && valueWidth > 0f) {
+                    val scale = maxW / valueWidth
+                    canvas.save()
+                    canvas.translate(vx, vy)
+                    canvas.scale(scale, scale)
+                    canvas.drawText(digitChars, 0, charCount, 0f, 0f, valuePaint)
+                    canvas.restore()
+                } else {
+                    canvas.drawText(digitChars, 0, charCount, vx, vy, valuePaint)
+                }
+            }
+        } else {
+            val cx = w * 0.5f
+            val labelH = if (showLabel && labelText.isNotEmpty()) (labelDescent - labelAscent) else 0f
+            val valueH = if (charCount > 0) (valueDescent - valueAscent) else 0f
+            val totalH = labelH + valueH
+            var cursorY = (h - totalH) * 0.5f
+
+            if (showLabel && labelText.isNotEmpty()) {
+                val maxLabelW = w * 0.9f
+                val ly = cursorY - labelAscent
+                if (labelWidth > maxLabelW && labelWidth > 0f) {
+                    val scale = maxLabelW / labelWidth
+                    canvas.save()
+                    canvas.translate(cx, ly)
+                    canvas.scale(scale, scale)
+                    canvas.drawText(labelText, 0f, 0f, labelPaint)
+                    canvas.restore()
+                } else {
+                    canvas.drawText(labelText, cx, ly, labelPaint)
+                }
+                cursorY += labelH
+            }
+
+            if (charCount > 0) {
+                val maxValueW = w * 0.9f
+                val vy = cursorY - valueAscent
+                val vx = when (valueAlign) {
+                    Paint.Align.LEFT -> w * 0.05f
+                    Paint.Align.RIGHT -> w * 0.95f
+                    else -> cx
+                }
+                if (valueWidth > maxValueW && valueWidth > 0f) {
+                    val scale = maxValueW / valueWidth
+                    canvas.save()
+                    canvas.translate(vx, vy)
+                    canvas.scale(scale, scale)
+                    canvas.drawText(digitChars, 0, charCount, 0f, 0f, valuePaint)
+                    canvas.restore()
+                } else {
+                    canvas.drawText(digitChars, 0, charCount, vx, vy, valuePaint)
+                }
+            }
+        }
+    }
+}

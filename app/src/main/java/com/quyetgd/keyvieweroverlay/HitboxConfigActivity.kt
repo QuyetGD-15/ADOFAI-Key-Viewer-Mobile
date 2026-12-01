@@ -31,6 +31,7 @@ import com.google.android.material.switchmaterial.SwitchMaterial
 import com.quyetgd.keyvieweroverlay.data.HitboxRect
 import com.quyetgd.keyvieweroverlay.data.HitboxRepository
 import com.quyetgd.keyvieweroverlay.data.KeyViewerPreferences
+import com.quyetgd.keyvieweroverlay.ui.AlignRect
 import com.quyetgd.keyvieweroverlay.ui.AlignmentCanvasView
 import com.quyetgd.keyvieweroverlay.ui.AspectRatioPreset
 import com.quyetgd.keyvieweroverlay.ui.ConfigBackgroundLoader
@@ -93,6 +94,7 @@ class HitboxConfigActivity : AppCompatActivity() {
     private var suppressModeCallback = false
     private var suppressAspectCallback = false
     private var suppressBgSliderCallback = false
+    private val scratchOtherBoxes = ArrayList<AlignRect>(16)
 
     private val pickBackgroundLauncher =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -249,12 +251,18 @@ class HitboxConfigActivity : AppCompatActivity() {
                     updateStatus()
                 }
                 snapEnvironmentProvider = {
+                    scratchOtherBoxes.clear()
+                    for (box in hitboxes) {
+                        if (box !== this) {
+                            scratchOtherBoxes.add(box.visualBounds())
+                        }
+                    }
                     HitboxView.SnapEnvironment(
                         screenWidth = screenWidthPx,
                         screenHeight = screenHeightPx,
                         aspectPreset = aspectPreset,
                         snapEnabled = snapEnabled,
-                        otherBoxes = hitboxes.filter { it !== this }.map { it.visualBounds() }
+                        otherBoxes = scratchOtherBoxes
                     )
                 }
                 onSnapGuidesChanged = { gx, gy ->

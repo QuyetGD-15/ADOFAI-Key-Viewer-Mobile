@@ -90,6 +90,7 @@ class MainActivity : AppCompatActivity() {
     private var suppressInputSourceListener = false
     private var lastPermissionsReady: Boolean? = null
     private var awaitingPermissionGrant = false
+    private var lastSwitchVisualSignature: Long = Long.MIN_VALUE
 
     private val exportLogLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) {
@@ -411,7 +412,16 @@ class MainActivity : AppCompatActivity() {
         if (switchOverlay.isChecked != running) {
             setOverlaySwitchChecked(running)
         }
-        switchOverlay.isEnabled = running || ready
+        val enabled = running || ready
+        switchOverlay.isEnabled = enabled
+
+        val hintRes = if (!running && !ready) missingPermissionHintRes() else 0
+        val signature = ((if (running) 1L else 0L) shl 32) or
+            ((if (ready) 1L else 0L) shl 33) or
+            ((if (enabled) 1L else 0L) shl 34) or
+            (hintRes.toLong() and 0xFFFFFFFFL)
+        if (signature == lastSwitchVisualSignature) return
+        lastSwitchVisualSignature = signature
 
         when {
             running -> {
@@ -432,7 +442,7 @@ class MainActivity : AppCompatActivity() {
                 cardOverlayHero.setCardBackgroundColor(0xFF211C1B.toInt())
                 cardOverlayHero.strokeColor = 0x55F59E0B.toInt()
                 dotOverlayState.backgroundTintList = ColorStateList.valueOf(0xFFFFD54F.toInt())
-                tvOverlaySubtitle.setText(missingPermissionHintRes())
+                tvOverlaySubtitle.setText(hintRes)
                 tvOverlaySubtitle.setTextColor(0xFFFFE082.toInt())
             }
         }
@@ -679,6 +689,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (!::switchOverlay.isInitialized) return
         AppState.isAppVisible = true
+        OverlayService.instance?.onAppVisibilityChanged()
         touchSetup.resume()
         mainHandler.removeCallbacks(statusSyncRunnable)
         mainHandler.post(statusSyncRunnable)
@@ -688,6 +699,7 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         touchSetup.pause()
         AppState.isAppVisible = false
+        OverlayService.instance?.onAppVisibilityChanged()
         mainHandler.removeCallbacks(restoreOverlayRunnable)
         mainHandler.removeCallbacks(statusSyncRunnable)
     }

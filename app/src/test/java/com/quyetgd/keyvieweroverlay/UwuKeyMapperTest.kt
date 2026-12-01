@@ -58,6 +58,15 @@ class UwuKeyMapperTest {
         assertFalse(UwuKeyMapper.shouldHeadSlam(listOf(1, 2, 3, 4)))
         assertFalse(UwuKeyMapper.shouldHeadSlam(listOf(1, 2, 3, 4, 5, 6, 7)))
         assertTrue(UwuKeyMapper.shouldHeadSlam(listOf(1, 2, 3, 4, 5, 6, 7, 8)))
+
+        val refCounts = IntArray(UwuKeyMapper.TOTAL_UWU_KEYS + 1)
+        assertFalse(UwuKeyMapper.shouldHeadSlam(refCounts))
+        for (k in 1..4) refCounts[k] = 1
+        assertFalse(UwuKeyMapper.shouldHeadSlam(refCounts))
+        for (k in 5..7) refCounts[k] = 1
+        assertFalse(UwuKeyMapper.shouldHeadSlam(refCounts))
+        refCounts[8] = 1
+        assertTrue(UwuKeyMapper.shouldHeadSlam(refCounts))
     }
 
     @Test

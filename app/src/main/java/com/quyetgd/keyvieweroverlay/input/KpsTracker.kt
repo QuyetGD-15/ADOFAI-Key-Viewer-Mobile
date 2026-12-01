@@ -56,6 +56,28 @@ class KpsTracker(initialTotal: Int = 0) {
         }
     }
 
+    /** Zero-allocation snapshot writing [kps, total] into [outValues] and returning hasActiveWindow. */
+    fun fillSnapshot(nowMs: Long, outValues: IntArray): Boolean {
+        synchronized(lock) {
+            if (stopped) {
+                outValues[0] = 0
+                outValues[1] = total
+                return false
+            }
+            while (tail != head && nowMs - timestamps[tail] > WINDOW_MS) {
+                tail = (tail + 1) and BUFFER_MASK
+            }
+            val kps = (head - tail) and BUFFER_MASK
+            val active = tail != head
+            if (!active) {
+                updateScheduled = false
+            }
+            outValues[0] = kps
+            outValues[1] = total
+            return active
+        }
+    }
+
     fun currentTotal(): Int = synchronized(lock) { total }
 
     fun setTotal(value: Int) {

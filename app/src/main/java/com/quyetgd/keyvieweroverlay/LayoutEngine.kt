@@ -9,7 +9,7 @@ object LayoutEngine {
 
     fun applyLayout(
         frameWorkspace: FrameLayout,
-        keyContainers: Array<LinearLayout?>,
+        keyContainers: Array<out View?>,
         keyWidthPx: Int,
         keyHeightPx: Int,
         spacingPx: Int,
@@ -29,14 +29,9 @@ object LayoutEngine {
      * Computes (x, width) for a trail belonging to [lane]. Row-2 lanes in 10K/12K/16K align
      * inside the corresponding Row-1 key at 70% width so dual-row trails remain distinguishable.
      */
-    fun trailGeometry(keyMode: Int, lane: Int, keyContainers: Array<LinearLayout?>): Pair<Float, Float>? {
+    fun trailGeometry(keyMode: Int, lane: Int, keyContainers: Array<out View?>): Pair<Float, Float>? {
         val direct = keyContainers.getOrNull(lane) ?: return null
-        val mappedIndex = when (keyMode) {
-            10 -> when (lane) { 8 -> 3; 9 -> 4; else -> -1 }
-            12 -> when (lane) { 8 -> 2; 9 -> 3; 10 -> 4; 11 -> 5; else -> -1 }
-            16 -> if (lane in 8..15) lane - 8 else -1
-            else -> -1
-        }
+        val mappedIndex = mappedRow1Lane(keyMode, lane)
         if (mappedIndex != -1) {
             val target = keyContainers.getOrNull(mappedIndex)
             if (target != null) {
@@ -46,9 +41,44 @@ object LayoutEngine {
         return direct.x to direct.width.toFloat()
     }
 
+    /** Zero-allocation batch computation of trail X and Width for every lane in [keyMode]. */
+    fun fillTrailBounds(
+        keyMode: Int,
+        keyContainers: Array<out View?>,
+        outX: FloatArray,
+        outWidth: FloatArray
+    ): Boolean {
+        val count = minOf(keyMode, keyContainers.size, outX.size, outWidth.size)
+        var laidOut = count > 0
+        for (lane in 0 until count) {
+            val direct = keyContainers[lane] ?: continue
+            val mappedIndex = mappedRow1Lane(keyMode, lane)
+            val target = if (mappedIndex != -1) keyContainers.getOrNull(mappedIndex) else null
+            if (target != null) {
+                val w = target.width.toFloat()
+                if (w <= 0f) laidOut = false
+                outX[lane] = target.x + w * 0.15f
+                outWidth[lane] = w * 0.70f
+            } else {
+                val w = direct.width.toFloat()
+                if (w <= 0f) laidOut = false
+                outX[lane] = direct.x
+                outWidth[lane] = w
+            }
+        }
+        return laidOut
+    }
+
+    private fun mappedRow1Lane(keyMode: Int, lane: Int): Int = when (keyMode) {
+        10 -> when (lane) { 8 -> 3; 9 -> 4; else -> -1 }
+        12 -> when (lane) { 8 -> 2; 9 -> 3; 10 -> 4; 11 -> 5; else -> -1 }
+        16 -> if (lane in 8..15) lane - 8 else -1
+        else -> -1
+    }
+
     fun apply10KJipperLayout(
         frameWorkspace: FrameLayout,
-        keyContainers: Array<LinearLayout?>,
+        keyContainers: Array<out View?>,
         keyWidthPx: Int,
         keyHeightPx: Int,
         spacingPx: Int,
@@ -95,7 +125,7 @@ object LayoutEngine {
 
     fun apply12KLayout(
         frameWorkspace: FrameLayout,
-        keyContainers: Array<LinearLayout?>,
+        keyContainers: Array<out View?>,
         keyWidthPx: Int,
         keyHeightPx: Int,
         spacingPx: Int,
@@ -155,7 +185,7 @@ object LayoutEngine {
 
     fun apply16KLayout(
         frameWorkspace: FrameLayout,
-        keyContainers: Array<LinearLayout?>,
+        keyContainers: Array<out View?>,
         keyWidthPx: Int,
         keyHeightPx: Int,
         spacingPx: Int,
@@ -191,7 +221,7 @@ object LayoutEngine {
 
     fun applyStandardLayout(
         frameWorkspace: FrameLayout,
-        keyContainers: Array<LinearLayout?>,
+        keyContainers: Array<out View?>,
         keyWidthPx: Int,
         keyHeightPx: Int,
         spacingPx: Int,

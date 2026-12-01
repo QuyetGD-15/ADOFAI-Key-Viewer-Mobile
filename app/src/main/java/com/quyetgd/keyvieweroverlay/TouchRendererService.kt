@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.os.Build
 import android.provider.Settings
+import android.util.SparseIntArray
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -19,6 +20,7 @@ import android.view.accessibility.AccessibilityEvent
 import com.quyetgd.keyvieweroverlay.data.KeyViewerPreferences
 import com.quyetgd.keyvieweroverlay.data.SupportedLanguages
 import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicBoolean
 
 class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedPreferenceChangeListener {
 
@@ -33,8 +35,20 @@ class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedP
                     context.contentResolver,
                     Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
                 ) ?: return false
-                Settings.Secure.getInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1 &&
-                    enabled.split(':').any { ComponentName.unflattenFromString(it) == component }
+                if (Settings.Secure.getInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) != 1) {
+                    return false
+                }
+                var start = 0
+                val len = enabled.length
+                while (start <= len) {
+                    val end = enabled.indexOf(':', start).let { if (it == -1) len else it }
+                    if (end > start && ComponentName.unflattenFromString(enabled.substring(start, end)) == component) {
+                        return true
+                    }
+                    if (end == len) break
+                    start = end + 1
+                }
+                false
             } catch (_: SecurityException) {
                 false
             }
@@ -46,7 +60,9 @@ class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedP
     private var keyViewerView: View? = null
     private var pointerCanvasView: View? = null
     private lateinit var windowManager: WindowManager
-    private var currentKeyMap: Map<Int, Int> = emptyMap()
+    @Volatile
+    private var currentKeyMap: SparseIntArray = SparseIntArray()
+    private val pendingTouchInvalidate = AtomicBoolean(false)
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(SupportedLanguages.wrapServiceContext(newBase))
@@ -105,7 +121,14 @@ class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedP
 
     private fun updateKeyMap(pref: SharedPreferences) {
         val keyMode = KeyViewerPreferences.getKeyMode(pref)
-        currentKeyMap = KeyViewerPreferences.buildKeyMap(pref, keyMode)
+        val next = SparseIntArray(keyMode)
+        for (i in 0 until keyMode) {
+            val code = KeyViewerPreferences.getMappedKeyCode(pref, keyMode, i)
+            if (code != -1) {
+                next.put(code, i)
+            }
+        }
+        currentKeyMap = next
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
@@ -119,7 +142,8 @@ class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedP
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        val keyIndex = currentKeyMap[event.keyCode] ?: return false
+        val keyIndex = currentKeyMap.get(event.keyCode, -1)
+        if (keyIndex < 0) return false
         val service = OverlayService.instance ?: return false
 
         when (event.action) {
@@ -137,6 +161,8 @@ class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedP
 
     private fun setupTouchCanvasOverlay() {
         pointerCanvasView = object : View(this) {
+            private val drawXs = FloatArray(10)
+            private val drawYs = FloatArray(10)
             private val blackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
                 style = Paint.Style.STROKE
@@ -150,13 +176,17 @@ class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedP
                 alpha = 204
             }
 
+            override fun hasOverlappingRendering(): Boolean = false
+
             override fun onDraw(canvas: Canvas) {
+                pendingTouchInvalidate.set(false)
                 super.onDraw(canvas)
-                for (pt in SharedTouchData.points) {
-                    if (pt.isActive) {
-                        canvas.drawCircle(pt.x, pt.y, 40f, blackPaint)
-                        canvas.drawCircle(pt.x, pt.y, 40f, whitePaint)
-                    }
+                val count = synchronized(SharedTouchData.lock) {
+                    SharedTouchData.copyActivePoints(drawXs, drawYs)
+                }
+                for (i in 0 until count) {
+                    canvas.drawCircle(drawXs[i], drawYs[i], 40f, blackPaint)
+                    canvas.drawCircle(drawXs[i], drawYs[i], 40f, whitePaint)
                 }
             }
         }
@@ -168,7 +198,8 @@ class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedP
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSPARENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -178,8 +209,12 @@ class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedP
         }
 
         windowManager.addView(pointerCanvasView, params)
+        pendingTouchInvalidate.set(false)
         SharedTouchData.invalidateCallback = {
-            pointerCanvasView?.postInvalidate()
+            val view = pointerCanvasView
+            if (view != null && pendingTouchInvalidate.compareAndSet(false, true)) {
+                view.postInvalidateOnAnimation()
+            }
         }
     }
 
@@ -206,7 +241,8 @@ class TouchRendererService : AccessibilityService(), SharedPreferences.OnSharedP
             }
         }
         pointerCanvasView = null
-        currentKeyMap = emptyMap()
+        pendingTouchInvalidate.set(false)
+        currentKeyMap = SparseIntArray()
         if (wasConnected) {
             SharedTouchData.invalidateCallback = null
             OverlayService.instance?.onAccessibilityHostDisconnected()

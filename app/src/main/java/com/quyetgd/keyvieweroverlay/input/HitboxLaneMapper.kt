@@ -56,19 +56,35 @@ object HitboxLaneMapper {
         return mapped - offsetY
     }
 
-    fun getAutoLanePriority(keyMode: Int, leftSide: Boolean): IntArray = when (keyMode) {
-        4 -> if (leftSide) intArrayOf(1, 0) else intArrayOf(2, 3)
-        6 -> if (leftSide) intArrayOf(2, 1, 0) else intArrayOf(3, 4, 5)
-        8 -> if (leftSide) intArrayOf(3, 2, 1, 0) else intArrayOf(4, 5, 6, 7)
-        10 -> if (leftSide) intArrayOf(3, 2, 1, 0, 8) else intArrayOf(4, 5, 6, 7, 9)
-        12 -> if (leftSide) intArrayOf(5, 4, 3, 2, 1, 0) else intArrayOf(6, 7, 8, 9, 10, 11)
-        16 -> if (leftSide) intArrayOf(7, 6, 5, 4, 3, 2, 1, 0) else intArrayOf(8, 9, 10, 11, 12, 13, 14, 15)
+    private val AUTO_4_L = intArrayOf(1, 0)
+    private val AUTO_4_R = intArrayOf(2, 3)
+    private val AUTO_6_L = intArrayOf(2, 1, 0)
+    private val AUTO_6_R = intArrayOf(3, 4, 5)
+    private val AUTO_8_L = intArrayOf(3, 2, 1, 0)
+    private val AUTO_8_R = intArrayOf(4, 5, 6, 7)
+    private val AUTO_10_L = intArrayOf(3, 2, 1, 0, 8)
+    private val AUTO_10_R = intArrayOf(4, 5, 6, 7, 9)
+    private val AUTO_12_L = intArrayOf(5, 4, 3, 2, 1, 0)
+    private val AUTO_12_R = intArrayOf(6, 7, 8, 9, 10, 11)
+    private val AUTO_16_L = intArrayOf(7, 6, 5, 4, 3, 2, 1, 0)
+    private val AUTO_16_R = intArrayOf(8, 9, 10, 11, 12, 13, 14, 15)
+
+    private fun autoLanePriorityRef(keyMode: Int, leftSide: Boolean): IntArray = when (keyMode) {
+        4 -> if (leftSide) AUTO_4_L else AUTO_4_R
+        6 -> if (leftSide) AUTO_6_L else AUTO_6_R
+        8 -> if (leftSide) AUTO_8_L else AUTO_8_R
+        10 -> if (leftSide) AUTO_10_L else AUTO_10_R
+        12 -> if (leftSide) AUTO_12_L else AUTO_12_R
+        16 -> if (leftSide) AUTO_16_L else AUTO_16_R
         else -> {
             val half = keyMode / 2
             if (leftSide) IntArray(half) { half - 1 - it }
             else IntArray(keyMode - half) { half + it }
         }
     }
+
+    fun getAutoLanePriority(keyMode: Int, leftSide: Boolean): IntArray =
+        autoLanePriorityRef(keyMode, leftSide).clone()
 
     fun chooseAutoLane(
         x: Float,
@@ -80,7 +96,7 @@ object HitboxLaneMapper {
     ): Int {
         val dividerX = physWidth * dividerFraction - offsetX
         val leftSide = x < dividerX
-        val priority = getAutoLanePriority(keyMode, leftSide)
+        val priority = autoLanePriorityRef(keyMode, leftSide)
         for (lane in priority) {
             if (lane in laneOccupants.indices && laneOccupants[lane] == 0) {
                 return lane

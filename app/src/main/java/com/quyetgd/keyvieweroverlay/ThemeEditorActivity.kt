@@ -42,6 +42,10 @@ import com.quyetgd.keyvieweroverlay.ui.ColorPickerDialog
 
 class ThemeEditorActivity : AppCompatActivity() {
 
+    private companion object {
+        val HEX_COLOR_REGEX = Regex("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?")
+    }
+
     private data class ColorFieldSpec(
         val label: String,
         val value: String,
@@ -878,7 +882,7 @@ class ThemeEditorActivity : AppCompatActivity() {
         var lastCommitted = value
         fun commit(raw: String) {
             val trimmed = raw.trim()
-            val normalized = if (trimmed.matches(Regex("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?"))) {
+            val normalized = if (trimmed.matches(HEX_COLOR_REGEX)) {
                 ThemeColorSet.normalize(trimmed)
             } else {
                 null
@@ -932,14 +936,17 @@ class ThemeEditorActivity : AppCompatActivity() {
     private fun refreshPreview() {
         val advancedCopy = LinkedHashMap<String, ThemeColorSet>(keyMode + 2)
         targets().forEach { target ->
-            advancedCopy[target] = drafts[target] ?: ThemeColorStore.advanced(pref, keyMode, target, basicDraft)
+            val resolved = drafts[target] ?: ThemeColorStore.advanced(pref, keyMode, target, basicDraft).also {
+                drafts[target] = it
+            }
+            advancedCopy[target] = resolved
         }
         val previewSettings = baseSettings.copy(
             keyMode = keyMode,
             colorMode = mode,
-            basicColors = basicDraft.normalized(),
-            trail2Color = ThemeColorSet.normalize(basicTrail2),
-            shadow2Color = ThemeColorSet.normalize(basicShadow2),
+            basicColors = basicDraft,
+            trail2Color = basicTrail2,
+            shadow2Color = basicShadow2,
             advancedColors = advancedCopy,
             textSizeSp = draftTextSizeSp,
             textBold = draftBold,

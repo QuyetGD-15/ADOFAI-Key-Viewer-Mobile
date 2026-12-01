@@ -1141,6 +1141,7 @@ class KeyViewerConfigActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         AppState.isAppVisible = true
+        OverlayService.instance?.onAppVisibilityChanged()
         hideSystemUI()
         stopService(Intent(this, OverlayService::class.java))
     }
@@ -1148,5 +1149,6 @@ class KeyViewerConfigActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         AppState.isAppVisible = false
+        OverlayService.instance?.onAppVisibilityChanged()
     }
 }

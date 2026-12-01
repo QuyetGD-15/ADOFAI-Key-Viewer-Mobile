@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
+import java.io.FileOutputStream
 import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -21,6 +22,11 @@ object AppLogger {
         Thread(r, "AppLoggerIO").apply { isDaemon = true }
     }
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
+    private val reusableDate = Date()
+    private val lineBuilder = StringBuilder(128)
+    private var cachedFilesDir: File? = null
+    private var cachedLogFile: File? = null
+    private var cachedOldLogFile: File? = null
 
     enum class Level(val label: String) {
         DEBUG("DEBUG"),
@@ -59,20 +65,33 @@ object AppLogger {
     }
 
     private fun writeLog(context: Context, level: Level, tag: String, message: String) {
-        val filesDir = context.applicationContext.filesDir
+        val appContext = context.applicationContext
+        val nowMs = System.currentTimeMillis()
         diskIoExecutor.execute {
             try {
-                val timestamp = dateFormat.format(Date())
-                val logLine = "[$timestamp] [${level.label}] [$tag] $message\n"
-                val currentFile = File(filesDir, LOG_FILE_NAME)
-
+                val filesDir = cachedFilesDir ?: appContext.filesDir.also { cachedFilesDir = it }
+                val currentFile = cachedLogFile ?: File(filesDir, LOG_FILE_NAME).also { cachedLogFile = it }
                 if (currentFile.exists() && currentFile.length() > MAX_LOG_SIZE) {
-                    val oldFile = File(filesDir, OLD_LOG_FILE_NAME)
+                    val oldFile = cachedOldLogFile ?: File(filesDir, OLD_LOG_FILE_NAME).also { cachedOldLogFile = it }
                     if (oldFile.exists()) oldFile.delete()
                     currentFile.renameTo(oldFile)
                 }
 
-                File(filesDir, LOG_FILE_NAME).appendText(logLine)
+                reusableDate.time = nowMs
+                lineBuilder.setLength(0)
+                lineBuilder.append('[')
+                    .append(dateFormat.format(reusableDate))
+                    .append("] [")
+                    .append(level.label)
+                    .append("] [")
+                    .append(tag)
+                    .append("] ")
+                    .append(message)
+                    .append('\n')
+
+                FileOutputStream(currentFile, true).use { out ->
+                    out.write(lineBuilder.toString().toByteArray(Charsets.UTF_8))
+                }
             } catch (_: Exception) {
             }
         }

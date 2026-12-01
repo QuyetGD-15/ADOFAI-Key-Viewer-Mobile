@@ -290,6 +290,26 @@ object UwuKeyMapper {
         return leftTriggered && rightTriggered
     }
 
+    /** Zero-allocation head-slam check against an active reference-count array indexed by 1-based UwU key. */
+    fun shouldHeadSlam(
+        keyRefCounts: IntArray,
+        character: UwuCharacter = UwuCharacter.LINE
+    ): Boolean {
+        var leftCount = 0
+        var rightCount = 0
+        val maxKey = minOf(character.keyCount, keyRefCounts.size - 1)
+        for (k in 1..maxKey) {
+            if (keyRefCounts[k] <= 0) continue
+            if (isViewerLeftSideKey(k, character)) leftCount++
+            else if (isViewerRightSideKey(k, character)) rightCount++
+        }
+        val hasFrontLeft = maxKey >= 4 &&
+            keyRefCounts[1] > 0 && keyRefCounts[2] > 0 && keyRefCounts[3] > 0 && keyRefCounts[4] > 0
+        val hasFrontRight = maxKey >= 8 &&
+            keyRefCounts[5] > 0 && keyRefCounts[6] > 0 && keyRefCounts[7] > 0 && keyRefCounts[8] > 0
+        return (leftCount >= 8 || hasFrontLeft) && (rightCount >= 8 || hasFrontRight)
+    }
+
     /**
      * Converts a local view touch point in [0..viewWidth] x [0..viewHeight] into the nearest
      * 1-based key in pre-flip source space so interactive preview taps light up keys accurately.

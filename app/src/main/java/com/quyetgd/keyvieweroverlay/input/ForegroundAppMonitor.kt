@@ -26,11 +26,18 @@ class ForegroundAppMonitor(
 
     @Volatile private var started = false
     @Volatile private var lastObservedApp = ""
+    @Volatile private var latestEffectiveApp = ""
     @Volatile private var lastQueryTimeMs = 0L
     private var scheduledTask: ScheduledFuture<*>? = null
 
+    private val dispatchRunnable = Runnable {
+        if (started) {
+            onAppObserved(latestEffectiveApp)
+        }
+    }
+
     fun start() {
-        if (started) return
+        if (started || executor.isShutdown) return
         started = true
         lastQueryTimeMs = 0L
         scheduledTask = executor.scheduleWithFixedDelay(
@@ -41,8 +48,19 @@ class ForegroundAppMonitor(
         )
     }
 
+    fun stop() {
+        started = false
+        scheduledTask?.cancel(false)
+        scheduledTask = null
+        lastObservedApp = ""
+        latestEffectiveApp = ""
+        lastQueryTimeMs = 0L
+        mainHandler.removeCallbacks(dispatchRunnable)
+    }
+
     fun resetKnownApp() {
         lastObservedApp = ""
+        latestEffectiveApp = ""
         lastQueryTimeMs = 0L
     }
 
@@ -52,9 +70,7 @@ class ForegroundAppMonitor(
     }
 
     fun shutdown() {
-        started = false
-        scheduledTask?.cancel(false)
-        scheduledTask = null
+        stop()
         executor.shutdownNow()
     }
 
@@ -76,11 +92,8 @@ class ForegroundAppMonitor(
             lastObservedApp = latest
             latest
         }
-        mainHandler.post {
-            if (started) {
-                onAppObserved(effectiveApp)
-            }
-        }
+        latestEffectiveApp = effectiveApp
+        mainHandler.post(dispatchRunnable)
     }
 
     private fun queryLatestForegroundPackage(beginTime: Long, endTime: Long): String {
