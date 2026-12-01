@@ -7,10 +7,13 @@ import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.ServiceConnection
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Color
@@ -23,6 +26,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import android.util.Log
 import android.util.TypedValue
@@ -41,6 +45,7 @@ import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import rikka.shizuku.Shizuku
 import java.io.BufferedReader
+import java.io.InputStream
 import java.io.InputStreamReader
 import android.os.SystemClock
 import java.lang.ref.WeakReference
@@ -253,16 +258,8 @@ class OverlayService : Service() {
         }
     }
 
-    private class TouchSlot {
-        var trackingId = -1
-        var x = -1f
-        var y = -1f
-        var mappedLane = -1
-        var isActive = false
-    }
-
-    private val slots = Array(32) { TouchSlot() }
-    private var currentSlot = 0
+    private val frameDecoder = EvdevFrameDecoder()
+    private val touchStateLock = Any()
     private var maxRawX = 1f
     private var maxRawY = 1f
     private var diagnosticClickCount = 0
@@ -282,6 +279,11 @@ class OverlayService : Service() {
     @Volatile private var isReadingEvents = false
     private val touchReaderLock = Any()
     private var shizukuProcess: Process? = null
+    private var activePipePfd: ParcelFileDescriptor? = null
+    private var touchReaderService: ITouchReaderService? = null
+    private var userServiceBound = false
+    private var readerGeneration = 0
+    private var activeDeviceInfo = EvdevDeviceInfo("/dev/input/event2", "", 1f, 1f, hasMtSlot = true)
 
     private val resetTotalReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -323,7 +325,7 @@ class OverlayService : Service() {
                                 stopReadingTouchEvents()
                                 isShowTouchesOn = false
                                 SharedTouchData.invalidateCallback?.invoke()
-                            } else if (currentInputSource == "touch" && Shizuku.pingBinder()) {
+                            } else if (currentInputSource == "touch" && hasShizukuPermission()) {
                                 initHardwareAndStartReading()
                             }
                         }
@@ -402,7 +404,10 @@ class OverlayService : Service() {
 
         updateKpsTotalUI(0, totalClicks, force = true)
 
-        if (currentInputSource == "touch" && Shizuku.pingBinder()) {
+        Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
+        Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
+
+        if (currentInputSource == "touch" && hasShizukuPermission()) {
             AppLogger.i(this, "OverlayService", "Đã cấp Shizuku, tiến hành gắn hook cảm ứng")
             initHardwareAndStartReading()
         } else if (currentInputSource == "touch") {
@@ -413,27 +418,30 @@ class OverlayService : Service() {
     }
 
     private fun reinitializeArrays() {
-        laneOccupants = IntArray(keyMode)
-        hitboxCentersX = FloatArray(keyMode)
-        hitboxCentersY = FloatArray(keyMode)
-        keyContainers = arrayOfNulls(keyMode)
-        keyLabels = arrayOfNulls(keyMode)
-        keyCountersTv = arrayOfNulls(keyMode)
-        hitboxLeft = FloatArray(keyMode)
-        hitboxRight = FloatArray(keyMode)
-        hitboxTop = FloatArray(keyMode)
-        hitboxBottom = FloatArray(keyMode)
-        activeTrails = arrayOfNulls(keyMode)
+        synchronized(touchStateLock) {
+            releaseActiveTouchSlotsLocked()
+            laneOccupants = IntArray(keyMode)
+            hitboxCentersX = FloatArray(keyMode)
+            hitboxCentersY = FloatArray(keyMode)
+            keyContainers = arrayOfNulls(keyMode)
+            keyLabels = arrayOfNulls(keyMode)
+            keyCountersTv = arrayOfNulls(keyMode)
+            hitboxLeft = FloatArray(keyMode)
+            hitboxRight = FloatArray(keyMode)
+            hitboxTop = FloatArray(keyMode)
+            hitboxBottom = FloatArray(keyMode)
+            activeTrails = arrayOfNulls(keyMode)
 
-        keyCounters = IntArray(keyMode)
-        for (i in 0 until keyMode) {
-            keyCounters[i] = sharedPrefs.getInt("KEY_COUNT_${keyMode}_$i", 0)
+            keyCounters = IntArray(keyMode)
+            for (i in 0 until keyMode) {
+                keyCounters[i] = sharedPrefs.getInt("KEY_COUNT_${keyMode}_$i", 0)
+            }
+
+            pendingKeyDownTimes = LongArray(keyMode)
+            pendingKeyUpTimes = LongArray(keyMode)
+            queuedKeyDownTimes = Array(keyMode) { java.util.ArrayDeque<Long>() }
+            queuedKeyUpTimes = Array(keyMode) { java.util.ArrayDeque<Long>() }
         }
-
-        pendingKeyDownTimes = LongArray(keyMode)
-        pendingKeyUpTimes = LongArray(keyMode)
-        queuedKeyDownTimes = Array(keyMode) { java.util.ArrayDeque<Long>() }
-        queuedKeyUpTimes = Array(keyMode) { java.util.ArrayDeque<Long>() }
 
         keyDownRunnables = Array(keyMode) { lane ->
             Runnable {
@@ -559,27 +567,239 @@ class OverlayService : Service() {
     }
 
     private var cachedHardwareRotation = Surface.ROTATION_0
+    private var pendingUserServiceGen = -1
 
-    private fun initHardwareAndStartReading() {
-        synchronized(touchReaderLock) {
-            if (isReadingEvents || touchInitThread?.isAlive == true || eventReaderThread?.isAlive == true) return
-
-            touchInitThread = Thread {
-                try {
-                    AppLogger.d(this, "TouchReader", "Bắt đầu tìm thiết bị /dev/input...")
-                    val device = calibrateHardwareAndFindDevice() ?: "/dev/input/event2"
-                    AppLogger.i(this, "TouchReader", "Chốt thiết bị đọc cảm ứng: $device (MaxX=$maxRawX, MaxY=$maxRawY)")
-                    if (currentInputSource == "touch" && !Thread.currentThread().isInterrupted) {
-                        startReadingTouchEvents(device)
-                    }
-                } finally {
-                    synchronized(touchReaderLock) { touchInitThread = null }
-                }
-            }.apply { start() }
+    private val retryTouchReaderRunnable = Runnable {
+        if (isRunning && currentInputSource == "touch" && hasShizukuPermission()) {
+            initHardwareAndStartReading()
         }
     }
 
-    private fun calibrateHardwareAndFindDevice(): String? {
+    private val shizukuBinderReceivedListener = Shizuku.OnBinderReceivedListener {
+        if (isRunning && currentInputSource == "touch" && hasShizukuPermission()) {
+            initHardwareAndStartReading()
+        }
+    }
+
+    private val shizukuBinderDeadListener = Shizuku.OnBinderDeadListener {
+        stopReadingTouchEvents(resetServiceCache = true)
+    }
+
+    private val userServiceTimeoutRunnable = Runnable {
+        val timedOutGen: Int
+        synchronized(touchReaderLock) {
+            timedOutGen = pendingUserServiceGen
+            if (timedOutGen != readerGeneration || isReadingEvents ||
+                touchInitThread?.isAlive == true || eventReaderThread?.isAlive == true
+            ) {
+                return@Runnable
+            }
+            pendingUserServiceGen = -1
+        }
+        AppLogger.w(this, "TouchReader", "UserService bind timeout, chuyển sang đọc raw evdev dự phòng")
+        unbindUserServiceSafely()
+        launchTouchInitThread(timedOutGen) {
+            startLegacyFallbackCapture(timedOutGen)
+        }
+    }
+
+    private val userServiceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            val service = ITouchReaderService.Stub.asInterface(binder)
+            val targetGen: Int
+            synchronized(touchReaderLock) {
+                touchReaderService = service
+                mainHandler.removeCallbacks(userServiceTimeoutRunnable)
+                if (!isRunning || currentInputSource != "touch" ||
+                    pendingUserServiceGen != readerGeneration || isReadingEvents ||
+                    touchInitThread?.isAlive == true || eventReaderThread?.isAlive == true
+                ) {
+                    return
+                }
+                pendingUserServiceGen = -1
+                targetGen = readerGeneration
+            }
+            launchTouchInitThread(targetGen) {
+                startTouchCaptureWithUserService(service, targetGen)
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            synchronized(touchReaderLock) {
+                touchReaderService = null
+            }
+        }
+    }
+
+    private fun hasShizukuPermission(): Boolean {
+        return try {
+            Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun buildUserServiceArgs(): Shizuku.UserServiceArgs {
+        val versionCode = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                packageManager.getPackageInfo(packageName, 0).longVersionCode.toInt()
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, 0).versionCode
+            }
+        } catch (_: Exception) {
+            1
+        }
+        return Shizuku.UserServiceArgs(
+            ComponentName(packageName, TouchReaderUserService::class.java.name)
+        )
+            .daemon(false)
+            .processNameSuffix("touch_reader")
+            .tag("touch_reader_service")
+            .version(versionCode)
+    }
+
+    private fun unbindUserServiceSafely() {
+        val wasBound: Boolean
+        synchronized(touchReaderLock) {
+            wasBound = userServiceBound
+            userServiceBound = false
+            touchReaderService = null
+        }
+        if (wasBound) {
+            try {
+                Shizuku.unbindUserService(buildUserServiceArgs(), userServiceConnection, false)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun isSessionValid(gen: Int): Boolean {
+        synchronized(touchReaderLock) {
+            return isRunning && currentInputSource == "touch" && gen == readerGeneration && !Thread.currentThread().isInterrupted
+        }
+    }
+
+    private fun launchTouchInitThread(gen: Int, block: () -> Unit) {
+        synchronized(touchReaderLock) {
+            if (!isRunning || currentInputSource != "touch" || gen != readerGeneration) return
+            touchInitThread = Thread({
+                try {
+                    block()
+                } finally {
+                    synchronized(touchReaderLock) {
+                        if (touchInitThread === Thread.currentThread()) {
+                            touchInitThread = null
+                        }
+                    }
+                }
+            }, "TouchInitThread").apply { start() }
+        }
+    }
+
+    private fun initHardwareAndStartReading() {
+        if (!hasShizukuPermission()) return
+        val existingService: ITouchReaderService?
+        val gen: Int
+        synchronized(touchReaderLock) {
+            if (!isRunning || currentInputSource != "touch") return
+            if (isReadingEvents || touchInitThread?.isAlive == true || eventReaderThread?.isAlive == true || pendingUserServiceGen != -1) {
+                return
+            }
+            readerGeneration++
+            gen = readerGeneration
+            existingService = touchReaderService?.takeIf { it.asBinder().isBinderAlive }
+            if (existingService == null) {
+                pendingUserServiceGen = gen
+            }
+        }
+
+        if (existingService != null) {
+            launchTouchInitThread(gen) {
+                startTouchCaptureWithUserService(existingService, gen)
+            }
+            return
+        }
+
+        try {
+            synchronized(touchReaderLock) {
+                userServiceBound = true
+            }
+            mainHandler.removeCallbacks(userServiceTimeoutRunnable)
+            mainHandler.postDelayed(userServiceTimeoutRunnable, 2500L)
+            Shizuku.bindUserService(buildUserServiceArgs(), userServiceConnection)
+        } catch (e: Exception) {
+            AppLogger.w(this, "TouchReader", "Không bind được UserService (${e.message}), dùng luồng dự phòng")
+            mainHandler.removeCallbacks(userServiceTimeoutRunnable)
+            synchronized(touchReaderLock) {
+                userServiceBound = false
+                if (pendingUserServiceGen == gen) pendingUserServiceGen = -1
+            }
+            launchTouchInitThread(gen) {
+                startLegacyFallbackCapture(gen)
+            }
+        }
+    }
+
+    private fun openShizukuProcess(cmd: Array<String>): Process {
+        val newProcessMethod = Shizuku::class.java.getDeclaredMethod(
+            "newProcess",
+            Array<String>::class.java,
+            Array<String>::class.java,
+            String::class.java
+        )
+        newProcessMethod.isAccessible = true
+        return newProcessMethod.invoke(null, cmd, null, null) as Process
+    }
+
+    private fun readShizukuCommandText(command: String): String {
+        var process: Process? = null
+        return try {
+            process = openShizukuProcess(arrayOf("sh", "-c", command))
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            try {
+                process.errorStream.close()
+            } catch (_: Exception) {
+            }
+            process.waitFor()
+            output
+        } catch (e: Exception) {
+            AppLogger.e(this, "TouchReader", "Lỗi chạy lệnh Shizuku: $command", e)
+            ""
+        } finally {
+            try {
+                process?.destroy()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun probeCatEventSize(): Int? {
+        var process: Process? = null
+        return try {
+            process = openShizukuProcess(arrayOf("sh", "-c", "dd if=/system/bin/cat bs=1 count=5 2>/dev/null"))
+            val header = ByteArray(5)
+            var readTotal = 0
+            process.inputStream.use { stream ->
+                while (readTotal < header.size) {
+                    val n = stream.read(header, readTotal, header.size - readTotal)
+                    if (n <= 0) break
+                    readTotal += n
+                }
+            }
+            process.waitFor()
+            EvdevProtocol.parseElfClassEventSize(header, readTotal)
+        } catch (_: Exception) {
+            null
+        } finally {
+            try {
+                process?.destroy()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun calibrateHardwareAndFindDevice(dumpProvider: () -> String): EvdevDeviceInfo {
         try {
             val inputManager = getSystemService(Context.INPUT_SERVICE) as InputManager
             for (id in inputManager.inputDeviceIds) {
@@ -596,95 +816,206 @@ class OverlayService : Service() {
                 }
             }
 
-            val cmd = arrayOf("sh", "-c", "getevent -p -l")
-            val newProcessMethod = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
-            newProcessMethod.isAccessible = true
-            val process = newProcessMethod.invoke(null, cmd, null, null) as Process
-            val reader = BufferedReader(InputStreamReader(process.inputStream))
-
-            var currentDevice: String? = null
-            var currentName = ""
-            var hasX = false; var hasY = false
-            var tempMaxX = 1f; var tempMaxY = 1f
-            val maxRegex = "max\\s+(\\d+)".toRegex()
-
-            class DeviceInfo(val path: String, val name: String, val maxX: Float, val maxY: Float)
-            val candidates = mutableListOf<DeviceInfo>()
-
-            var line = reader.readLine()
-            while (line != null) {
-                if (line.startsWith("add device")) {
-                    if (currentDevice != null && hasX && hasY) {
-                        candidates.add(DeviceInfo(currentDevice, currentName, tempMaxX, tempMaxY))
-                    }
-                    currentDevice = line.substringAfter(": ").trim()
-                    currentName = ""
-                    hasX = false; hasY = false
-                } else if (line.contains("name:")) {
-                    currentName = line.substringAfter("name:").replace("\"", "").trim().lowercase()
-                } else if (line.contains("ABS_MT_POSITION_X")) {
-                    hasX = true
-                    maxRegex.find(line)?.groupValues?.get(1)?.toFloatOrNull()?.let { tempMaxX = it }
-                } else if (line.contains("ABS_MT_POSITION_Y")) {
-                    hasY = true
-                    maxRegex.find(line)?.groupValues?.get(1)?.toFloatOrNull()?.let { tempMaxY = it }
-                }
-                line = reader.readLine()
-            }
-            if (currentDevice != null && hasX && hasY) {
-                candidates.add(DeviceInfo(currentDevice, currentName, tempMaxX, tempMaxY))
-            }
-
-            var bestDevice: DeviceInfo? = null
-
-            for (candidate in candidates) {
-                if (candidate.name.contains("sec_touchscreen") ||
-                    candidate.name.contains("fts") ||
-                    candidate.name.contains("goodix") ||
-                    candidate.name.contains("synaptics")) {
-                    bestDevice = candidate
-                    break
-                }
-            }
-
-            if (bestDevice == null) {
-                bestDevice = candidates.firstOrNull { it.name.contains("touch") && !it.name.contains("virtual") }
-            }
-
-            if (bestDevice == null && candidates.isNotEmpty()) {
-                bestDevice = candidates.maxByOrNull { it.maxX }
-            }
-
+            val dump = dumpProvider()
+            val candidates = EvdevProtocol.parseGeteventDevices(dump)
+            val bestDevice = EvdevProtocol.selectBestTouchDevice(candidates)
             if (bestDevice != null) {
-                maxRawX = bestDevice.maxX
-                maxRawY = bestDevice.maxY
+                if (bestDevice.maxX > 1f && bestDevice.maxY > 1f) {
+                    maxRawX = bestDevice.maxX
+                    maxRawY = bestDevice.maxY
+                }
                 invHwMaxX = 1f / maxRawX
                 invHwMaxY = 1f / maxRawY
-                return bestDevice.path
+                return bestDevice
             }
         } catch (e: Exception) {
             AppLogger.e(this, "TouchReader", "Lỗi trong quá trình calibrate Hardware", e)
         }
-        return null
+        return EvdevDeviceInfo("/dev/input/event2", "", maxRawX, maxRawY, hasMtSlot = true)
     }
 
-    private fun startReadingTouchEvents(devicePath: String) {
-        isReadingEvents = true
+    private fun startTouchCaptureWithUserService(service: ITouchReaderService, gen: Int) {
+        if (!isSessionValid(gen)) return
+        AppLogger.d(this, "TouchReader", "Bắt đầu tìm thiết bị /dev/input qua Shizuku UserService...")
+        val device = calibrateHardwareAndFindDevice {
+            val dump = try {
+                service.eventDevicesInfo.orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
+            dump.ifBlank { readShizukuCommandText("getevent -p -l") }
+        }
+        if (!isSessionValid(gen)) return
+
+        AppLogger.i(this, "TouchReader", "Chốt thiết bị đọc cảm ứng: ${device.path} (MaxX=$maxRawX, MaxY=$maxRawY, MtSlot=${device.hasMtSlot}, InitSlot=${device.initialSlot})")
+        val pipe = try {
+            service.openTouchPipe(device.path)
+        } catch (e: Exception) {
+            AppLogger.w(this, "TouchReader", "UserService openTouchPipe lỗi (${e.message}), chuyển dự phòng")
+            null
+        }
+        if (pipe == null) {
+            if (isSessionValid(gen)) startLegacyFallbackCapture(gen)
+            return
+        }
+
+        synchronized(touchReaderLock) {
+            if (!isSessionValid(gen)) {
+                try { pipe.close() } catch (_: Exception) {}
+                return
+            }
+            activePipePfd = pipe
+        }
+
+        startBinaryTouchStream(
+            inputStream = ParcelFileDescriptor.AutoCloseInputStream(pipe),
+            packetSize = EvdevProtocol.COMPACT_EVENT_SIZE,
+            payloadOffset = 0,
+            device = device,
+            gen = gen,
+            sourceTag = "UserService-Evdev"
+        )
+    }
+
+    private fun startLegacyFallbackCapture(gen: Int) {
+        if (!isSessionValid(gen)) return
+        AppLogger.d(this, "TouchReader", "Bắt đầu tìm thiết bị /dev/input (Fallback)...")
+        val device = calibrateHardwareAndFindDevice { readShizukuCommandText("getevent -p -l") }
+        if (!isSessionValid(gen)) return
+
+        AppLogger.i(this, "TouchReader", "Chốt thiết bị đọc cảm ứng: ${device.path} (MaxX=$maxRawX, MaxY=$maxRawY)")
+        val catEventSize = probeCatEventSize()
+        if (!isSessionValid(gen)) return
+
+        if (catEventSize != null) {
+            try {
+                val process = openShizukuProcess(arrayOf("sh", "-c", "cat ${device.path}"))
+                synchronized(touchReaderLock) {
+                    if (!isSessionValid(gen)) {
+                        process.destroy()
+                        return
+                    }
+                    shizukuProcess = process
+                }
+                val payloadOffset = if (catEventSize == EvdevProtocol.EVENT_SIZE_64) {
+                    EvdevProtocol.PAYLOAD_OFFSET_64
+                } else {
+                    EvdevProtocol.PAYLOAD_OFFSET_32
+                }
+                startBinaryTouchStream(
+                    inputStream = process.inputStream,
+                    packetSize = catEventSize,
+                    payloadOffset = payloadOffset,
+                    device = device,
+                    gen = gen,
+                    sourceTag = "cat-raw($catEventSize)"
+                )
+                return
+            } catch (e: Exception) {
+                AppLogger.w(this, "TouchReader", "Fallback cat-raw lỗi (${e.message}), thử getevent")
+            }
+        }
+
+        startTextGeteventStream(device, gen)
+    }
+
+    private fun startBinaryTouchStream(
+        inputStream: InputStream,
+        packetSize: Int,
+        payloadOffset: Int,
+        device: EvdevDeviceInfo,
+        gen: Int,
+        sourceTag: String
+    ) {
         val hwMaxX = maxRawX
         val hwMaxY = maxRawY
+        synchronized(touchReaderLock) {
+            if (!isSessionValid(gen)) {
+                try { inputStream.close() } catch (_: Exception) {}
+                return
+            }
+            activeDeviceInfo = device
+            isReadingEvents = true
+        }
 
-        eventReaderThread = Thread {
+        synchronized(touchStateLock) {
+            frameDecoder.reset(device.initialSlot, device.hasMtSlot)
+        }
+
+        val readerThread = Thread({
             // Keep the reader responsive, but do not starve the UI/compositor.
-            // URGENT_AUDIO is inappropriate for a text getevent parser and can
-            // make the overlay appear frozen on some vendor ROMs.
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY)
-            var inputStream: java.io.InputStream? = null
             try {
-                val cmd = arrayOf("sh", "-c", "getevent $devicePath")
-                val newProcessMethod = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
-                newProcessMethod.isAccessible = true
-                val process = newProcessMethod.invoke(null, cmd, null, null) as Process
-                shizukuProcess = process
+                val buffer = ByteArray(packetSize * 128)
+                var offset = 0
+                AppLogger.i(this, "TouchReader", "Bắt đầu stream sự kiện nhị phân không đệm ($sourceTag)")
+
+                while (isReadingEvents && isSessionValid(gen)) {
+                    val bytesRead = inputStream.read(buffer, offset, buffer.size - offset)
+                    if (bytesRead == -1) break
+
+                    val total = offset + bytesRead
+                    val consumed = synchronized(touchStateLock) {
+                        EvdevProtocol.unpackEvents(buffer, total, packetSize, payloadOffset) { type, code, value ->
+                            if (frameDecoder.onEvent(type, code, value)) {
+                                processSyncLocked(hwMaxX, hwMaxY)
+                            }
+                        }
+                    }
+                    val rem = total - consumed
+                    if (rem > 0) {
+                        System.arraycopy(buffer, consumed, buffer, 0, rem)
+                    }
+                    offset = rem
+                }
+            } catch (e: Exception) {
+                if (isSessionValid(gen)) {
+                    AppLogger.e(this, "TouchReader", "Lỗi đọc luồng evdev nhị phân ($sourceTag)", e)
+                }
+            } finally {
+                try { inputStream.close() } catch (_: Exception) {}
+                cleanupReaderAfterExit(gen)
+            }
+        }, "TouchBinaryReader").apply {
+            priority = Thread.NORM_PRIORITY
+        }
+
+        synchronized(touchReaderLock) {
+            if (!isSessionValid(gen)) {
+                isReadingEvents = false
+                try { inputStream.close() } catch (_: Exception) {}
+                return
+            }
+            eventReaderThread = readerThread
+        }
+        readerThread.start()
+    }
+
+    private fun startTextGeteventStream(device: EvdevDeviceInfo, gen: Int) {
+        val hwMaxX = maxRawX
+        val hwMaxY = maxRawY
+        synchronized(touchReaderLock) {
+            if (!isSessionValid(gen)) return
+            activeDeviceInfo = device
+            isReadingEvents = true
+        }
+
+        synchronized(touchStateLock) {
+            frameDecoder.reset(device.initialSlot, device.hasMtSlot)
+        }
+
+        val readerThread = Thread({
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY)
+            var inputStream: InputStream? = null
+            try {
+                val process = openShizukuProcess(arrayOf("sh", "-c", "getevent ${device.path}"))
+                synchronized(touchReaderLock) {
+                    if (!isSessionValid(gen)) {
+                        process.destroy()
+                        return@Thread
+                    }
+                    shizukuProcess = process
+                }
 
                 inputStream = process.inputStream
                 val buffer = ByteArray(4096)
@@ -697,80 +1028,121 @@ class OverlayService : Service() {
                 var tokenCount = 0
                 var inToken = false
 
-                AppLogger.i(this, "TouchReader", "Bắt đầu stream sự kiện bằng Mảng Byte (Zero-Allocation 100%)")
+                AppLogger.i(this, "TouchReader", "Bắt đầu stream sự kiện getevent dự phòng")
 
-                while (isReadingEvents && !Thread.currentThread().isInterrupted) {
+                while (isReadingEvents && isSessionValid(gen)) {
                     bytesRead = inputStream.read(buffer)
                     if (bytesRead == -1) break
 
-                    for (i in 0 until bytesRead) {
-                        val b = buffer[i]
-                        val char = b.toInt().toChar()
+                    synchronized(touchStateLock) {
+                        for (i in 0 until bytesRead) {
+                            val b = buffer[i]
+                            val char = b.toInt().toChar()
 
-                        if (char == ' ' || char == '\t') {
-                            if (inToken) {
-                                when (tokenCount) {
-                                    0 -> type = hexTemp
-                                    1 -> code = hexTemp
+                            if (char == ' ' || char == '\t') {
+                                if (inToken) {
+                                    when (tokenCount) {
+                                        0 -> type = hexTemp
+                                        1 -> code = hexTemp
+                                    }
+                                    tokenCount++
+                                    hexTemp = 0
+                                    inToken = false
                                 }
-                                tokenCount++
+                            } else if (char == '\n' || char == '\r') {
+                                if (inToken) {
+                                    value = hexTemp
+                                    tokenCount++
+                                }
+
+                                if (tokenCount >= 3) {
+                                    if (frameDecoder.onEvent(type, code, value)) {
+                                        processSyncLocked(hwMaxX, hwMaxY)
+                                    }
+                                }
+
+                                tokenCount = 0
                                 hexTemp = 0
                                 inToken = false
-                            }
-                        } else if (char == '\n' || char == '\r') {
-                            if (inToken) {
-                                value = hexTemp
-                                tokenCount++
-                            }
+                                type = 0; code = 0; value = 0
 
-                            if (tokenCount >= 3) {
-                                when (type) {
-                                    0x0003 -> {
-                                        when (code) {
-                                            0x002f -> currentSlot = value.coerceIn(0, 31)
-                                            0x0039 -> slots[currentSlot].trackingId = if (value == 0xffffffff.toInt()) -1 else value
-                                            0x0035 -> slots[currentSlot].x = value.toFloat()
-                                            0x0036 -> slots[currentSlot].y = value.toFloat()
-                                        }
-                                    }
-                                    0x0000 -> {
-                                        if (code == 0x0000) processSync(hwMaxX, hwMaxY)
-                                    }
+                            } else {
+                                val digit = when (char) {
+                                    in '0'..'9' -> char - '0'
+                                    in 'a'..'f' -> char - 'a' + 10
+                                    in 'A'..'F' -> char - 'A' + 10
+                                    else -> -1
                                 }
-                            }
-
-                            tokenCount = 0
-                            hexTemp = 0
-                            inToken = false
-                            type = 0; code = 0; value = 0
-
-                        } else {
-                            val digit = when (char) {
-                                in '0'..'9' -> char - '0'
-                                in 'a'..'f' -> char - 'a' + 10
-                                in 'A'..'F' -> char - 'A' + 10
-                                else -> -1
-                            }
-                            if (digit != -1) {
-                                hexTemp = (hexTemp shl 4) or digit
-                                inToken = true
+                                if (digit != -1) {
+                                    hexTemp = (hexTemp shl 4) or digit
+                                    inToken = true
+                                }
                             }
                         }
                     }
                 }
             } catch (e: Exception) {
-                AppLogger.e(this, "TouchReader", "Lỗi đọc luồng getevent Byte", e)
+                if (isSessionValid(gen)) {
+                    AppLogger.e(this, "TouchReader", "Lỗi đọc luồng getevent Byte", e)
+                }
             } finally {
-                try { inputStream?.close() } catch (e: Exception) {}
-                shizukuProcess?.destroy()
+                try { inputStream?.close() } catch (_: Exception) {}
+                cleanupReaderAfterExit(gen)
+            }
+        }, "TouchGeteventReader").apply {
+            priority = Thread.NORM_PRIORITY
+        }
+
+        synchronized(touchReaderLock) {
+            if (!isSessionValid(gen)) {
+                isReadingEvents = false
+                return
+            }
+            eventReaderThread = readerThread
+        }
+        readerThread.start()
+    }
+
+    private fun cleanupReaderAfterExit(gen: Int) {
+        val shouldRetry: Boolean
+        synchronized(touchReaderLock) {
+            if (eventReaderThread === Thread.currentThread()) {
+                eventReaderThread = null
+            }
+            try { activePipePfd?.close() } catch (_: Exception) {}
+            activePipePfd = null
+            try { shizukuProcess?.destroy() } catch (_: Exception) {}
+            shizukuProcess = null
+            if (gen == readerGeneration) {
                 isReadingEvents = false
             }
-        }.apply {
-            // Java MAX_PRIORITY combined with a native realtime-like priority can
-            // starve the main looper on some devices. Use the normal Java priority;
-            // the native DISPLAY priority above is sufficient for low-latency input.
-            priority = Thread.NORM_PRIORITY
-            start()
+            shouldRetry = isRunning && currentInputSource == "touch" && gen == readerGeneration && hasShizukuPermission()
+        }
+        synchronized(touchStateLock) {
+            releaseActiveTouchSlotsLocked()
+        }
+        if (shouldRetry) {
+            mainHandler.removeCallbacks(retryTouchReaderRunnable)
+            mainHandler.postDelayed(retryTouchReaderRunnable, 1000L)
+        }
+    }
+
+    private fun releaseActiveTouchSlotsLocked() {
+        val now = SystemClock.uptimeMillis()
+        if (::laneOccupants.isInitialized) {
+            for (slot in frameDecoder.slots) {
+                if (slot.isActive && slot.mappedLane in laneOccupants.indices) {
+                    val lane = slot.mappedLane
+                    laneOccupants[lane] = (laneOccupants[lane] - 1).coerceAtLeast(0)
+                    pendingKeyUpTimes[lane] = now
+                    onKeyUp(lane, now)
+                }
+            }
+        }
+        frameDecoder.reset(activeDeviceInfo.initialSlot, activeDeviceInfo.hasMtSlot)
+        if (isShowTouchesOn) {
+            for (pt in SharedTouchData.points) pt.isActive = false
+            SharedTouchData.invalidateCallback?.invoke()
         }
     }
 
@@ -829,22 +1201,39 @@ class OverlayService : Service() {
         return nearestEmptyLane
     }
 
-    private fun processSync(hwMaxX: Float, hwMaxY: Float) {
+    private fun processSyncLocked(hwMaxX: Float, hwMaxY: Float) {
         val rotation = currentHardwareRotation
-
         val invHwMaxX = 1f / hwMaxX
         val invHwMaxY = 1f / hwMaxY
+        val showTouches = isShowTouchesOn
+
+        if (!::laneOccupants.isInitialized || !::hitboxLeft.isInitialized) return
+        val slots = frameDecoder.slots
 
         for (i in 0 until 32) {
             val slot = slots[i]
             var finalMappedX = -1f
             var finalMappedY = -1f
 
+            if (slot.isActive && (slot.trackingId == -1 || slot.trackingId != slot.activeTrackingId)) {
+                val oldLane = slot.mappedLane
+                if (oldLane in laneOccupants.indices) {
+                    laneOccupants[oldLane]--
+                    if (laneOccupants[oldLane] < 0) laneOccupants[oldLane] = 0
+                    val upTime = SystemClock.uptimeMillis()
+                    pendingKeyUpTimes[oldLane] = upTime
+                    onKeyUp(oldLane, upTime)
+                }
+                slot.mappedLane = -1
+                slot.isActive = false
+                slot.activeTrackingId = -1
+            }
+
             if (slot.trackingId != -1) {
                 var rawMappedX = 0f
                 var rawMappedY = 0f
 
-                when (currentHardwareRotation) {
+                when (rotation) {
                     Surface.ROTATION_0 -> { rawMappedX = slot.x * invHwMaxX * cachedPhysWidth; rawMappedY = slot.y * invHwMaxY * cachedPhysHeight }
                     Surface.ROTATION_90 -> { rawMappedX = slot.y * invHwMaxY * cachedPhysWidth; rawMappedY = (hwMaxX - slot.x) * invHwMaxX * cachedPhysHeight }
                     Surface.ROTATION_270 -> { rawMappedX = (hwMaxY - slot.y) * invHwMaxY * cachedPhysWidth; rawMappedY = slot.x * invHwMaxX * cachedPhysHeight }
@@ -863,25 +1252,18 @@ class OverlayService : Service() {
                     if (finalLaneToActivate != -1) {
                         slot.mappedLane = finalLaneToActivate
                         slot.isActive = true
+                        slot.activeTrackingId = slot.trackingId
                         laneOccupants[finalLaneToActivate]++
-                        pendingKeyDownTimes[finalLaneToActivate] = SystemClock.uptimeMillis()
-                        onKeyDown(finalLaneToActivate, pendingKeyDownTimes[finalLaneToActivate])
+                        val downTime = SystemClock.uptimeMillis()
+                        pendingKeyDownTimes[finalLaneToActivate] = downTime
+                        onKeyDown(finalLaneToActivate, downTime)
 
                         recordClick()
                     }
                 }
-            } else {
-                if (slot.isActive && slot.mappedLane != -1) {
-                    laneOccupants[slot.mappedLane]--
-                    if (laneOccupants[slot.mappedLane] < 0) laneOccupants[slot.mappedLane] = 0
-                    pendingKeyUpTimes[slot.mappedLane] = SystemClock.uptimeMillis()
-                    onKeyUp(slot.mappedLane, pendingKeyUpTimes[slot.mappedLane])
-                    slot.mappedLane = -1
-                    slot.isActive = false
-                }
             }
 
-            if (isShowTouchesOn && i < SharedTouchData.points.size) {
+            if (showTouches && i < SharedTouchData.points.size) {
                 val sharedPt = SharedTouchData.points[i]
                 if (slot.isActive && slot.trackingId != -1) {
                     sharedPt.x = finalMappedX
@@ -892,7 +1274,7 @@ class OverlayService : Service() {
                 }
             }
         }
-        if (isShowTouchesOn) {
+        if (showTouches) {
             SharedTouchData.invalidateCallback?.invoke()
         }
     }
@@ -940,16 +1322,43 @@ class OverlayService : Service() {
         }
     }
 
-    private fun stopReadingTouchEvents() {
+    private fun stopReadingTouchEvents(resetServiceCache: Boolean = false) {
         AppLogger.i(this, "TouchReader", "Nhận lệnh dừng chủ động luồng đọc chạm")
+        mainHandler.removeCallbacks(userServiceTimeoutRunnable)
+        mainHandler.removeCallbacks(retryTouchReaderRunnable)
+        val serviceToStop: ITouchReaderService?
+        val wasBound: Boolean
         synchronized(touchReaderLock) {
+            readerGeneration++
+            pendingUserServiceGen = -1
             isReadingEvents = false
             touchInitThread?.interrupt()
             touchInitThread = null
             eventReaderThread?.interrupt()
-            shizukuProcess?.destroy()
+            try { activePipePfd?.close() } catch (_: Exception) {}
+            activePipePfd = null
+            try { shizukuProcess?.destroy() } catch (_: Exception) {}
             shizukuProcess = null
             eventReaderThread = null
+            serviceToStop = touchReaderService
+            wasBound = userServiceBound
+            if (resetServiceCache) {
+                touchReaderService = null
+                userServiceBound = false
+            }
+        }
+        try {
+            serviceToStop?.stopReading()
+        } catch (_: Exception) {
+        }
+        if (resetServiceCache && wasBound) {
+            try {
+                Shizuku.unbindUserService(buildUserServiceArgs(), userServiceConnection, false)
+            } catch (_: Exception) {
+            }
+        }
+        synchronized(touchStateLock) {
+            releaseActiveTouchSlotsLocked()
         }
     }
 
@@ -1399,8 +1808,8 @@ class OverlayService : Service() {
 
     private fun loadHitboxesFromPrefs() {
         val pref = getSharedPreferences("HitboxPrefs", Context.MODE_PRIVATE)
-        autoHitboxEnabled = pref.getBoolean("hitbox_auto_mode", false)
-        autoHitboxDividerFraction = pref.getFloat("hitbox_auto_divider_fraction", 0.5f).coerceIn(0.12f, 0.88f)
+        val autoEnabled = pref.getBoolean("hitbox_auto_mode", false)
+        val autoDivider = pref.getFloat("hitbox_auto_divider_fraction", 0.5f).coerceIn(0.12f, 0.88f)
         val checkKey = getHitboxKey(0, "x")
 
         if (!pref.contains(checkKey)) {
@@ -1435,19 +1844,23 @@ class OverlayService : Service() {
             editor.apply()
         }
 
-        for (i in 0 until keyMode) {
-            val x = pref.getFloat(getHitboxKey(i, "x"), 0f)
-            val y = pref.getFloat(getHitboxKey(i, "y"), 0f)
-            val w = pref.getInt(getHitboxKey(i, "w"), 0)
-            val h = pref.getInt(getHitboxKey(i, "h"), 0)
+        synchronized(touchStateLock) {
+            autoHitboxEnabled = autoEnabled
+            autoHitboxDividerFraction = autoDivider
+            for (i in 0 until keyMode) {
+                val x = pref.getFloat(getHitboxKey(i, "x"), 0f)
+                val y = pref.getFloat(getHitboxKey(i, "y"), 0f)
+                val w = pref.getInt(getHitboxKey(i, "w"), 0)
+                val h = pref.getInt(getHitboxKey(i, "h"), 0)
 
-            hitboxLeft[i] = x
-            hitboxRight[i] = x + w
-            hitboxTop[i] = y
-            hitboxBottom[i] = y + h
+                hitboxLeft[i] = x
+                hitboxRight[i] = x + w
+                hitboxTop[i] = y
+                hitboxBottom[i] = y + h
 
-            hitboxCentersX[i] = x + (w / 2f)
-            hitboxCentersY[i] = y + (h / 2f)
+                hitboxCentersX[i] = x + (w / 2f)
+                hitboxCentersY[i] = y + (h / 2f)
+            }
         }
     }
 
@@ -1643,7 +2056,9 @@ class OverlayService : Service() {
         isRunning = false
         instanceRef = null
         mainHandler.removeCallbacksAndMessages(null)
-        stopReadingTouchEvents()
+        Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
+        Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
+        stopReadingTouchEvents(resetServiceCache = true)
         try { unregisterReceiver(editReceiver); unregisterReceiver(resetTotalReceiver) } catch (e: Exception) {}
         if (::keyTrailView.isInitialized) keyTrailView.releaseResources()
         isKeyViewerOn = false
