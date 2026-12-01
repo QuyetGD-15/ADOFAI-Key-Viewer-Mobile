@@ -25,6 +25,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.quyetgd.keyvieweroverlay.data.HitboxRect
 import com.quyetgd.keyvieweroverlay.data.HitboxRepository
 import com.quyetgd.keyvieweroverlay.data.KeyViewerPreferences
+import com.quyetgd.keyvieweroverlay.ui.suppressCrossOrientationTransition
 
 class HitboxConfigActivity : AppCompatActivity() {
 
@@ -44,15 +45,12 @@ class HitboxConfigActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         hideSystemUI()
+        suppressCrossOrientationTransition(isClosing = true)
         setContentView(R.layout.activity_hitbox_config)
 
         val kvPrefs = KeyViewerPreferences.prefs(this)
@@ -350,6 +348,11 @@ class HitboxConfigActivity : AppCompatActivity() {
         val w = maxOf(realMetrics.widthPixels, realMetrics.heightPixels).toFloat()
         val h = minOf(realMetrics.widthPixels, realMetrics.heightPixels).toFloat()
         return w to h
+    }
+
+    override fun finish() {
+        super.finish()
+        suppressCrossOrientationTransition(isClosing = true)
     }
 
     override fun onDestroy() {

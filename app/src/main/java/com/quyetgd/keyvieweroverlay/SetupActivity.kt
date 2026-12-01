@@ -26,6 +26,7 @@ import com.quyetgd.keyvieweroverlay.data.HitboxRepository
 import com.quyetgd.keyvieweroverlay.data.KeyViewerPreferences
 import com.quyetgd.keyvieweroverlay.data.SupportedLanguages
 import com.quyetgd.keyvieweroverlay.ui.KeyMappingDialog
+import com.quyetgd.keyvieweroverlay.ui.suppressCrossOrientationTransition
 
 class SetupActivity : AppCompatActivity() {
 
@@ -218,6 +219,7 @@ class SetupActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnSetupDetails).setOnClickListener {
             if (selectedInputSource == KeyViewerPreferences.INPUT_TOUCH) {
                 startActivity(Intent(this, HitboxConfigActivity::class.java))
+                suppressCrossOrientationTransition()
             } else {
                 KeyMappingDialog.show(this, selectedKeyMode)
             }
@@ -226,6 +228,7 @@ class SetupActivity : AppCompatActivity() {
         // Step 6: UI Customization
         findViewById<Button>(R.id.btnSetupKeyViewer).setOnClickListener {
             startActivity(Intent(this, KeyViewerConfigActivity::class.java))
+            suppressCrossOrientationTransition()
         }
 
         // Step 7: App Selection

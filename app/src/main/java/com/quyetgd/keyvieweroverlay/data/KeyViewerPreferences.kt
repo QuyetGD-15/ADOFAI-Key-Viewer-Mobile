@@ -40,6 +40,9 @@ object KeyViewerPreferences {
     const val KEY_XIAOMI_WARNING_DISMISSED = "xiaomi_warning_dismissed"
     const val KEY_TOTAL_CLICKS = "TOTAL_CLICKS"
     const val KEY_CRASH_LOG = "CRASH_LOG"
+    const val KEY_CONFIG_ASPECT_RATIO = "config_aspect_ratio"
+    const val KEY_CONFIG_BG_OPACITY = "config_bg_opacity"
+    const val CONFIG_BG_FILENAME = "config_bg_preview.jpg"
 
     const val DEFAULT_KEY_MODE = 6
     const val DEFAULT_VIEWER_X = 0f
@@ -62,6 +65,9 @@ object KeyViewerPreferences {
 
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_KEY_VIEWER, Context.MODE_PRIVATE)
+
+    fun configBackgroundFile(context: Context): java.io.File =
+        java.io.File(context.filesDir, CONFIG_BG_FILENAME)
 
     fun normalizeKeyMode(mode: Int, inputSource: String): Int {
         val valid = if (mode in ALL_KEY_MODES) mode else DEFAULT_KEY_MODE

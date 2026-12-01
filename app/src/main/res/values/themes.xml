@@ -12,6 +12,13 @@
 
     <style name="Theme.KeyViewerOverlay" parent="Base.Theme.KeyViewerOverlay" />
 
+    <style name="Theme.KeyViewerOverlay.FullscreenLandscape" parent="Theme.KeyViewerOverlay">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/md3_background</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="p">shortEdges</item>
+    </style>
+
     <style name="CompactNeonButtonStyle" parent="Widget.Material3.Button">
         <item name="cornerRadius">12dp</item>
         <item name="backgroundTint">@color/md3_primary_neon_bg</item>

@@ -280,4 +280,20 @@
     <string name="update_up_to_date">En son sürümü kullanıyorsunuz (%s)</string>
     <string name="update_check_failed">Güncellemeler kontrol edilemedi</string>
     <string name="update_install_permission_required">Güncellemek için bilinmeyen uygulamaları yüklemeye izin verin</string>
+    <string name="theme_editor_title">Tema Düzenleyici</string>
+    <string name="theme_style_and_effects">Metin ve Efektler</string>
+    <string name="config_section_align">Konum ve Hizalama Çerçevesi</string>
+    <string name="config_aspect_label">Referans Ekran Oranı</string>
+    <string name="config_aspect_device">Cihaz</string>
+    <string name="config_aspect_16_9">16:9</string>
+    <string name="config_aspect_4_3">4:3</string>
+    <string name="config_bg_label">Arka Plan Ekran Görüntüsü</string>
+    <string name="config_bg_pick">Görsel seç</string>
+    <string name="config_bg_clear">Kaldır</string>
+    <string name="config_bg_opacity">Arka plan görünürlüğü: %%%d</string>
+    <string name="config_bg_error">Seçilen görsel yüklenemedi</string>
+    <string name="config_panel_show">Ayarlar</string>
+    <string name="config_panel_hide">Paneli gizle</string>
+    <string name="config_panel_flip">Panel tarafını değiştir</string>
+    <string name="config_drag_hint">Otomatik yapışması için çerçeve kenarlarına, köşelerine veya ortasına sürükleyin</string>
 </resources>

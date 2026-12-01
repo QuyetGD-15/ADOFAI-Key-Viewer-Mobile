@@ -55,5 +55,13 @@ class CoreLogicTest {
         assertEquals("minhle", ThemeColorStore.systemPreset(6, 0).name)
         assertEquals("#CF203E", ThemeColorStore.systemPreset(6, 0).keys[0].borderNormal)
         assertEquals("#505DA0", ThemeColorStore.systemPreset(6, 0).keys[5].borderNormal)
+
+        val jipper6 = ThemeColorStore.systemPreset(6, 4)
+        assertEquals("Jipper", jipper6.name)
+        assertEquals("#8C3EFF", jipper6.keys[0].borderNormal)
+        assertEquals("#3F8C3EFF", jipper6.keys[0].bgNormal)
+        assertEquals("#FF000000", jipper6.keys[0].shadow)
+        assertEquals("#8C3EFF", jipper6.kps.borderNormal)
+        assertEquals("#8C3EFF", jipper6.total.borderNormal)
     }
 }

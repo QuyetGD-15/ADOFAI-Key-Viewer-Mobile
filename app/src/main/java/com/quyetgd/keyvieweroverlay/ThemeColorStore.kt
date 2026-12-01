@@ -83,7 +83,7 @@ data class SystemThemePreset(
 object ThemeColorStore {
     const val BASIC = "basic"
     const val ADVANCED = "advanced"
-    const val SYSTEM_PRESET_COUNT = 4
+    const val SYSTEM_PRESET_COUNT = 5
     const val DEFAULT_TRAIL_2 = "#FFA78BFA"
     const val DEFAULT_SHADOW_2 = "#FF7C3AED"
 
@@ -168,6 +168,39 @@ object ThemeColorStore {
     private val FEEL_GOOD_8 = listOf("8C3EFF", "835AE7", "7B75CE", "7291B6", "69AC9D", "60C885", "58E36C", "4FFF54")
     private val TIKI_8 = listOf("8C3EFF", "8457FC", "7D70FA", "758AF8", "6EA3F5", "66BCF4", "5FD6F1", "58EFEC")
 
+    private val JIPPER_BASE = ThemeColorSet(
+        textNormal = "#FFFFFFFF",
+        borderNormal = "#8C3EFF",
+        bgNormal = "#3F8C3EFF",
+        textPressed = "#FF000000",
+        borderPressed = "#FFFFFFFF",
+        bgPressed = "#FFFFFFFF",
+        trail = "#8C3EFF",
+        shadow = "#FF000000"
+    )
+
+    private val JIPPER_SPECIAL = JIPPER_BASE.copy(
+        trail = "#FFFFFFFF",
+        shadow = "#FF989898"
+    )
+
+    private val PRESET_JIPPER_TABLE: Map<Int, SystemThemePreset> by lazy {
+        listOf(4, 6, 8, 10, 12, 16).associateWith { mode ->
+            SystemThemePreset(
+                name = "Jipper",
+                keys = Array(mode) { idx -> if (idx >= 8) JIPPER_SPECIAL else JIPPER_BASE },
+                kps = JIPPER_BASE,
+                total = JIPPER_BASE
+            )
+        }
+    }
+
+    fun jipperPreset(keyMode: Int): SystemThemePreset =
+        PRESET_JIPPER_TABLE[keyMode] ?: PRESET_JIPPER_TABLE.getValue(8).let { base ->
+            val clamped = keyMode.coerceIn(4, 16)
+            base.copy(keys = Array(clamped) { idx -> if (idx >= 8) JIPPER_SPECIAL else JIPPER_BASE })
+        }
+
     private val SYSTEM_PRESET_TABLES: List<Map<Int, SystemThemePreset>> by lazy {
         listOf(
             buildSystemPresetTable(
@@ -213,7 +246,8 @@ object ThemeColorStore {
                     12 to TIKI_8,
                     16 to TIKI_8
                 )
-            )
+            ),
+            PRESET_JIPPER_TABLE
         )
     }
 

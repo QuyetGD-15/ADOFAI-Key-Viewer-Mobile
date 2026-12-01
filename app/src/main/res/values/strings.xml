@@ -280,4 +280,20 @@
     <string name="update_up_to_date">Bạn đang dùng phiên bản mới nhất (%s)</string>
     <string name="update_check_failed">Không thể kiểm tra cập nhật</string>
     <string name="update_install_permission_required">Vui lòng cấp quyền cài đặt ứng dụng không rõ nguồn gốc để cập nhật</string>
+    <string name="theme_editor_title">Chỉnh sửa chủ đề</string>
+    <string name="theme_style_and_effects">Chữ &amp; Hiệu ứng</string>
+    <string name="config_section_align">Vị trí &amp; Khung căn chỉnh</string>
+    <string name="config_aspect_label">Tỉ lệ khung tham chiếu</string>
+    <string name="config_aspect_device">Theo máy</string>
+    <string name="config_aspect_16_9">16:9</string>
+    <string name="config_aspect_4_3">4:3</string>
+    <string name="config_bg_label">Ảnh nền căn chỉnh</string>
+    <string name="config_bg_pick">Chọn ảnh</string>
+    <string name="config_bg_clear">Xóa ảnh</string>
+    <string name="config_bg_opacity">Độ rõ ảnh nền: %d%%</string>
+    <string name="config_bg_error">Không thể tải ảnh đã chọn</string>
+    <string name="config_panel_show">Cài đặt</string>
+    <string name="config_panel_hide">Ẩn bảng cài đặt</string>
+    <string name="config_panel_flip">Đổi bên trái/phải</string>
+    <string name="config_drag_hint">Kéo KeyViewer vào rìa, góc hoặc tâm khung để tự động hút dính</string>
 </resources>

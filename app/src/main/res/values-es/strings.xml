@@ -282,4 +282,20 @@
     <string name="update_up_to_date">Ya tienes la última versión (%s)</string>
     <string name="update_check_failed">No se pudieron comprobar las actualizaciones</string>
     <string name="update_install_permission_required">Permite instalar aplicaciones desconocidas para actualizar</string>
+    <string name="theme_editor_title">Editor de temas</string>
+    <string name="theme_style_and_effects">Texto y efectos</string>
+    <string name="config_section_align">Posición y alineación</string>
+    <string name="config_aspect_label">Proporción de referencia</string>
+    <string name="config_aspect_device">Dispositivo</string>
+    <string name="config_aspect_16_9">16:9</string>
+    <string name="config_aspect_4_3">4:3</string>
+    <string name="config_bg_label">Imagen de fondo</string>
+    <string name="config_bg_pick">Elegir imagen</string>
+    <string name="config_bg_clear">Quitar</string>
+    <string name="config_bg_opacity">Opacidad del fondo: %d%%</string>
+    <string name="config_bg_error">No se pudo cargar la imagen seleccionada</string>
+    <string name="config_panel_show">Ajustes</string>
+    <string name="config_panel_hide">Ocultar panel</string>
+    <string name="config_panel_flip">Cambiar de lado</string>
+    <string name="config_drag_hint">Arrastra KeyViewer cerca de los bordes, esquinas o centro para ajustar</string>
 </resources>

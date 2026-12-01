@@ -1,7 +1,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
-    <style name="Base.Theme.KeyViewerOverlay" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your dark theme here. -->
-        <!-- <item name="colorPrimary">@color/my_dark_primary</item> -->
+    <style name="Base.Theme.KeyViewerOverlay" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/md3_background</item>
+        <item name="colorPrimary">@color/md3_primary</item>
+        <item name="colorSurface">@color/md3_surface</item>
+        <item name="android:statusBarColor">@color/md3_background</item>
+        <item name="android:navigationBarColor">@color/md3_background</item>
+        <item name="materialAlertDialogTheme">@style/CustomMaterialAlertDialog</item>
     </style>
 </resources>

@@ -280,4 +280,20 @@
     <string name="update_up_to_date">You are on the latest version (%s)</string>
     <string name="update_check_failed">Unable to check for updates</string>
     <string name="update_install_permission_required">Please allow installing unknown apps to update</string>
+    <string name="theme_editor_title">Theme Editor</string>
+    <string name="theme_style_and_effects">Text &amp; Effects</string>
+    <string name="config_section_align">Position &amp; Alignment</string>
+    <string name="config_aspect_label">Reference Frame Ratio</string>
+    <string name="config_aspect_device">Device</string>
+    <string name="config_aspect_16_9">16:9</string>
+    <string name="config_aspect_4_3">4:3</string>
+    <string name="config_bg_label">Background Screenshot</string>
+    <string name="config_bg_pick">Pick image</string>
+    <string name="config_bg_clear">Remove</string>
+    <string name="config_bg_opacity">Background opacity: %d%%</string>
+    <string name="config_bg_error">Unable to load selected image</string>
+    <string name="config_panel_show">Settings</string>
+    <string name="config_panel_hide">Hide settings panel</string>
+    <string name="config_panel_flip">Switch panel side</string>
+    <string name="config_drag_hint">Drag KeyViewer near frame edges, corners, or center to snap</string>
 </resources>

@@ -1,7 +1,6 @@
 package com.quyetgd.keyvieweroverlay
 
 import android.Manifest
-import android.app.Dialog
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -14,13 +13,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
-import android.view.Window
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.Filter
 import android.widget.ImageButton
-import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -35,6 +32,7 @@ import com.quyetgd.keyvieweroverlay.data.HitboxRepository
 import com.quyetgd.keyvieweroverlay.data.KeyViewerPreferences
 import com.quyetgd.keyvieweroverlay.data.SupportedLanguages
 import com.quyetgd.keyvieweroverlay.ui.KeyMappingDialog
+import com.quyetgd.keyvieweroverlay.ui.suppressCrossOrientationTransition
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -74,7 +72,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnAccessibility: Button
     private lateinit var btnToggleLanguage: Button
     private var layoutAccessibilityPrompt: View? = null
-    private var loadingDialog: Dialog? = null
 
     private var suppressOverlaySwitchListener = false
     private var suppressInputSourceListener = false
@@ -267,15 +264,15 @@ class MainActivity : AppCompatActivity() {
                 KeyMappingDialog.show(this, KeyViewerPreferences.getKeyMode(prefs))
             } else {
                 pauseOverlayForConfig()
-                showLoading()
                 startActivity(Intent(this, HitboxConfigActivity::class.java))
+                suppressCrossOrientationTransition()
             }
         }
 
         btnConfigKeyViewer.setOnClickListener {
             pauseOverlayForConfig()
-            showLoading()
             startActivity(Intent(this, KeyViewerConfigActivity::class.java))
+            suppressCrossOrientationTransition()
         }
 
         btnSelectApps.setOnClickListener { AutoAppsDialog.show(this) }
@@ -481,19 +478,14 @@ class MainActivity : AppCompatActivity() {
         stopService(Intent(this, OverlayService::class.java))
     }
 
-    private fun showLoading() {
-        if (loadingDialog?.isShowing == true) return
-        loadingDialog = Dialog(this).apply {
-            requestWindowFeature(Window.FEATURE_NO_TITLE)
-            setCancelable(false)
-            setContentView(ProgressBar(this@MainActivity))
-            window?.setBackgroundDrawableResource(android.R.color.transparent)
-            show()
+    private val restoreOverlayRunnable = Runnable {
+        if (!isFinishing && !isDestroyed &&
+            prefs.getBoolean(KeyViewerPreferences.KEY_OVERLAY_WANTED, false) &&
+            allOverlayPermissionsReady() &&
+            !OverlayService.isRunning
+        ) {
+            startOverlayService()
         }
-    }
-
-    private fun hideLoading() {
-        loadingDialog?.let { if (it.isShowing) it.dismiss() }
     }
 
     private fun updateLanguageUI() {
@@ -569,15 +561,22 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (!::switchOverlay.isInitialized) return
         touchSetup.resume()
-        hideLoading()
         AppState.isAppVisible = true
 
-        val shouldRestore = prefs.getBoolean(KeyViewerPreferences.KEY_RESTORE_AFTER_CONFIG, false) ||
+        val wasReturningFromConfig = prefs.getBoolean(KeyViewerPreferences.KEY_RESTORE_AFTER_CONFIG, false)
+        val shouldRestore = wasReturningFromConfig ||
             prefs.getBoolean(KeyViewerPreferences.KEY_OVERLAY_WANTED, false) ||
             (!prefs.contains(KeyViewerPreferences.KEY_OVERLAY_WANTED) && allOverlayPermissionsReady())
+        mainHandler.removeCallbacks(restoreOverlayRunnable)
         if (shouldRestore && allOverlayPermissionsReady() && !OverlayService.isRunning) {
             prefs.edit().putBoolean(KeyViewerPreferences.KEY_OVERLAY_WANTED, true).apply()
-            startOverlayService()
+            if (wasReturningFromConfig) {
+                // Allow the display transition back to portrait to settle before adding overlay windows.
+                setOverlaySwitchChecked(true)
+                mainHandler.postDelayed(restoreOverlayRunnable, 200L)
+            } else {
+                startOverlayService()
+            }
         }
         prefs.edit().putBoolean(KeyViewerPreferences.KEY_RESTORE_AFTER_CONFIG, false).apply()
 
@@ -590,6 +589,7 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         touchSetup.pause()
         AppState.isAppVisible = false
+        mainHandler.removeCallbacks(restoreOverlayRunnable)
         mainHandler.removeCallbacks(statusSyncRunnable)
     }
 

@@ -124,4 +124,20 @@
     <string name="update_up_to_date">最新バージョンです (%s)</string>
     <string name="update_check_failed">更新を確認できませんでした</string>
     <string name="update_install_permission_required">更新するには不明なアプリのインストールを許可してください</string>
+    <string name="theme_editor_title">テーマエディター</string>
+    <string name="theme_style_and_effects">文字とエフェクト</string>
+    <string name="config_section_align">位置と配置ガイド</string>
+    <string name="config_aspect_label">基準画面比率</string>
+    <string name="config_aspect_device">端末</string>
+    <string name="config_aspect_16_9">16:9</string>
+    <string name="config_aspect_4_3">4:3</string>
+    <string name="config_bg_label">背景スクリーンショット</string>
+    <string name="config_bg_pick">画像を選択</string>
+    <string name="config_bg_clear">削除</string>
+    <string name="config_bg_opacity">背景の濃さ: %d%%</string>
+    <string name="config_bg_error">選択した画像を読み込めませんでした</string>
+    <string name="config_panel_show">設定</string>
+    <string name="config_panel_hide">設定パネルを隠す</string>
+    <string name="config_panel_flip">パネル位置を左右切替</string>
+    <string name="config_drag_hint">端・角・中央付近にドラッグすると自動でスナップします</string>
 </resources>

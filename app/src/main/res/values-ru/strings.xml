@@ -31,4 +31,20 @@
     <string name="update_up_to_date">У вас установлена последняя версия (%s)</string>
     <string name="update_check_failed">Не удалось проверить обновления</string>
     <string name="update_install_permission_required">Разрешите установку из неизвестных источников для обновления</string>
+    <string name="theme_editor_title">Редактор темы</string>
+    <string name="theme_style_and_effects">Текст и эффекты</string>
+    <string name="config_section_align">Позиция и рамка выравнивания</string>
+    <string name="config_aspect_label">Опорное соотношение</string>
+    <string name="config_aspect_device">Экран</string>
+    <string name="config_aspect_16_9">16:9</string>
+    <string name="config_aspect_4_3">4:3</string>
+    <string name="config_bg_label">Фоновый скриншот</string>
+    <string name="config_bg_pick">Выбрать фото</string>
+    <string name="config_bg_clear">Убрать</string>
+    <string name="config_bg_opacity">Яркость фона: %d%%</string>
+    <string name="config_bg_error">Не удалось загрузить изображение</string>
+    <string name="config_panel_show">Настройки</string>
+    <string name="config_panel_hide">Скрыть панель</string>
+    <string name="config_panel_flip">Переключить сторону</string>
+    <string name="config_drag_hint">Перетащите KeyViewer к краям, углам или центру рамки для прилипания</string>
 </resources>
