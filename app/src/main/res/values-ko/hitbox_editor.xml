@@ -10,4 +10,11 @@
     <string name="hitbox_editor_discard_message">저장하지 않은 변경사항이 사라집니다.</string>
     <string name="hitbox_editor_discard">버리기</string>
     <string name="hitbox_editor_cancel">취소</string>
+    <string name="hitbox_editor_show_toolbar">도구 모음</string>
+    <string name="hitbox_editor_hide_toolbar">도구 모음 숨기기</string>
+    <string name="hitbox_editor_move_toolbar">상단 / 하단 이동</string>
+    <string name="hitbox_editor_options">프레임 및 배경</string>
+    <string name="hitbox_editor_snap">가장자리 스냅</string>
+    <string name="hitbox_editor_fit_frame">프레임에 균등 맞춤</string>
+    <string name="hitbox_editor_status_dims">영역 %1$s (%2$d×%3$d)</string>
 </resources>

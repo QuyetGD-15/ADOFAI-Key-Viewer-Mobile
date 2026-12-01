@@ -4,132 +4,407 @@
     android:id="@+id/hitbox_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#151515"
-    android:clipChildren="false">
+    android:background="#0E0E13"
+    android:clipChildren="false"
+    android:fitsSystemWindows="false">
 
-    <com.quyetgd.keyvieweroverlay.AutoHitboxPreviewView
-        android:id="@+id/auto_hitbox_preview"
+    <!-- Background screenshot + aspect frame + live snap guides -->
+    <com.quyetgd.keyvieweroverlay.ui.AlignmentCanvasView
+        android:id="@+id/hitboxAlignmentCanvas"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- Dedicated interactive stage for Hitboxes & Auto splitter so HUD stays always on top -->
+    <FrameLayout
+        android:id="@+id/hitbox_stage"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:visibility="gone"
-        android:contentDescription="@string/hitbox_auto_preview_description" />
+        android:clipChildren="false">
 
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/hitbox_toolbar"
+        <com.quyetgd.keyvieweroverlay.AutoHitboxPreviewView
+            android:id="@+id/auto_hitbox_preview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/hitbox_auto_preview_description"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <!-- Floating expand pill shown when HUD is hidden -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnShowHitboxToolbar"
+        style="@style/Widget.Material3.Button.OutlinedButton"
+        android:layout_width="wrap_content"
+        android:layout_height="42dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="12dp"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:paddingHorizontal="14dp"
+        android:text="@string/hitbox_editor_show_toolbar"
+        android:textAllCaps="false"
+        android:textColor="#FFFFFF"
+        android:textSize="12.5sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:backgroundTint="#E6181822"
+        app:cornerRadius="21dp"
+        app:icon="@drawable/ic_panel_tune"
+        app:iconPadding="6dp"
+        app:iconTint="#FFFFFF"
+        app:strokeColor="#882DD4BF"
+        app:strokeWidth="1dp" />
+
+    <!-- Dockable & collapsible floating HUD + optional Frame/Background popover -->
+    <LinearLayout
+        android:id="@+id/hitbox_hud_container"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
-        app:cardBackgroundColor="#E61E1E1E"
-        app:cardCornerRadius="14dp"
-        app:cardElevation="6dp"
-        app:strokeColor="#3326B9B0"
-        app:strokeWidth="1dp">
+        android:layout_gravity="top|center_horizontal"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
 
-        <LinearLayout
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/hitbox_toolbar"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="10dp"
-            android:paddingTop="6dp"
-            android:paddingEnd="4dp"
-            android:paddingBottom="6dp">
+            app:cardBackgroundColor="#EB181822"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="6dp"
+            app:strokeColor="#442DD4BF"
+            app:strokeWidth="1dp">
+
+            <HorizontalScrollView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="6dp">
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/toggleHitboxMode"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:selectionRequired="true"
+                        app:singleSelection="true">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnHitboxModeCustom"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="38dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:paddingHorizontal="12dp"
+                            android:text="@string/hitbox_mode_custom"
+                            android:textAllCaps="false"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnHitboxModeAuto"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="38dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:paddingHorizontal="12dp"
+                            android:text="@string/hitbox_mode_auto"
+                            android:textAllCaps="false"
+                            android:textSize="12sp" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    <TextView
+                        android:id="@+id/hitbox_status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:ellipsize="end"
+                        android:maxWidth="175dp"
+                        android:maxLines="1"
+                        android:textColor="#D1D5DB"
+                        android:textSize="11.5sp" />
+
+                    <View
+                        android:layout_width="1dp"
+                        android:layout_height="22dp"
+                        android:layout_marginHorizontal="8dp"
+                        android:background="#26FFFFFF" />
+
+                    <ImageButton
+                        android:id="@+id/btnHitboxOptions"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/hitbox_editor_options"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_aspect_layers" />
+
+                    <ImageButton
+                        android:id="@+id/btnSwapHitboxHud"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/hitbox_editor_move_toolbar"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_swap_vert" />
+
+                    <ImageButton
+                        android:id="@+id/btnHideHitboxHud"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/hitbox_editor_hide_toolbar"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_panel_hide" />
+
+                    <View
+                        android:layout_width="1dp"
+                        android:layout_height="22dp"
+                        android:layout_marginHorizontal="6dp"
+                        android:background="#26FFFFFF" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnResetHitbox"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingHorizontal="10dp"
+                        android:text="@string/reset_default"
+                        android:textAllCaps="false"
+                        android:textColor="#D8C7FF"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSaveHitbox"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:layout_marginStart="4dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="74dp"
+                        android:paddingHorizontal="14dp"
+                        android:text="@string/save"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#0D9488"
+                        app:cornerRadius="10dp" />
+
+                    <ImageButton
+                        android:id="@+id/btnCloseHitbox"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_marginStart="4dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/hitbox_editor_close"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_close" />
+                </LinearLayout>
+            </HorizontalScrollView>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Expandable Frame, Snap & Background Settings Card -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/hitbox_options_card"
+            android:layout_width="340dp"
+            android:layout_height="wrap_content"
+            android:layout_marginVertical="8dp"
+            android:visibility="gone"
+            app:cardBackgroundColor="#F21A1A24"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="8dp"
+            app:strokeColor="#404056"
+            app:strokeWidth="1dp">
 
             <LinearLayout
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:layout_marginEnd="12dp"
-                android:gravity="center_vertical"
-                android:minWidth="190dp"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/hitbox_editor_title"
-                    android:textColor="@android:color/white"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-                <TextView
-                    android:id="@+id/hitbox_status"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:maxWidth="230dp"
-                    android:maxLines="1"
-                    android:ellipsize="end"
-                    android:textColor="#B8B8C2"
-                    android:textSize="11sp"
-                    android:accessibilityLiveRegion="polite" />
-            </LinearLayout>
+                android:orientation="vertical"
+                android:padding="14dp">
 
-            <RadioGroup
-                android:id="@+id/hitbox_mode_group"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:orientation="horizontal">
-                <RadioButton
-                    android:id="@+id/radio_hitbox_custom"
-                    android:layout_width="wrap_content"
-                    android:layout_height="48dp"
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/swHitboxSnap"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                     android:checked="true"
-                    android:minWidth="48dp"
-                    android:paddingStart="0dp"
-                    android:paddingEnd="8dp"
-                    android:text="@string/hitbox_mode_custom"
-                    android:textColor="@android:color/white"
+                    android:text="@string/hitbox_editor_snap"
+                    android:textColor="#FFFFFF"
                     android:textSize="13sp" />
-                <RadioButton
-                    android:id="@+id/radio_hitbox_auto"
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="8dp"
+                    android:background="#1EFFFFFF" />
+
+                <TextView
                     android:layout_width="wrap_content"
-                    android:layout_height="48dp"
-                    android:minWidth="48dp"
-                    android:paddingStart="0dp"
-                    android:paddingEnd="4dp"
-                    android:text="@string/hitbox_mode_auto"
-                    android:textColor="@android:color/white"
-                    android:textSize="13sp" />
-            </RadioGroup>
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
+                    android:text="@string/config_aspect_label"
+                    android:textColor="#E5E7EB"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnResetHitbox"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="48dp"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
-                android:text="@string/reset_default"
-                android:textColor="#D8C7FF"
-                android:textSize="12sp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp" />
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/toggleHitboxAspect"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSaveHitbox"
-                style="@style/CompactNeonButtonStyle"
-                android:layout_width="92dp"
-                android:layout_height="48dp"
-                android:layout_marginStart="2dp"
-                android:text="@string/save"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                app:cornerRadius="10dp" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnHitboxAspectDevice"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1.2"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:paddingHorizontal="6dp"
+                        android:text="@string/config_aspect_device"
+                        android:textAllCaps="false"
+                        android:textSize="11.5sp" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnCloseHitbox"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:contentDescription="@string/hitbox_editor_close"
-                android:text="×"
-                android:textColor="#D8C7FF"
-                android:textSize="24sp"
-                android:minWidth="48dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp" />
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnHitboxAspect16_9"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="0.9"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:paddingHorizontal="6dp"
+                        android:text="@string/config_aspect_16_9"
+                        android:textAllCaps="false"
+                        android:textSize="11.5sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnHitboxAspect4_3"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="0.9"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:paddingHorizontal="6dp"
+                        android:text="@string/config_aspect_4_3"
+                        android:textAllCaps="false"
+                        android:textSize="11.5sp" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnHitboxFitFrame"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:layout_marginTop="8dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="@string/hitbox_editor_fit_frame"
+                    android:textAllCaps="false"
+                    android:textColor="#5EEAD4"
+                    android:textSize="12sp"
+                    app:backgroundTint="#2214B8A6"
+                    app:cornerRadius="10dp"
+                    app:strokeColor="#552DD4BF"
+                    app:strokeWidth="1dp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="10dp"
+                    android:background="#1EFFFFFF" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
+                    android:text="@string/config_bg_label"
+                    android:textColor="#E5E7EB"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnHitboxPickBg"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="@string/config_bg_pick"
+                        android:textAllCaps="false"
+                        android:textColor="#DDD6FE"
+                        android:textSize="12sp"
+                        app:backgroundTint="#338B5CF6"
+                        app:cornerRadius="10dp"
+                        app:strokeColor="#668B5CF6"
+                        app:strokeWidth="1dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnHitboxClearBg"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:layout_marginStart="8dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="@string/config_bg_clear"
+                        android:textAllCaps="false"
+                        android:textColor="#FCA5A5"
+                        android:textSize="12sp"
+                        android:visibility="gone"
+                        app:backgroundTint="#2AEF4444"
+                        app:cornerRadius="10dp"
+                        app:strokeColor="#55F87171"
+                        app:strokeWidth="1dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/hitboxBgOpacityContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/tvHitboxBgOpacityLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/config_bg_opacity"
+                        android:textColor="#D1D5DB"
+                        android:textSize="11.5sp" />
+
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/seekHitboxBgOpacity"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:stepSize="5.0"
+                        android:value="75"
+                        android:valueFrom="15"
+                        android:valueTo="100" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+    </LinearLayout>
+
 </FrameLayout>

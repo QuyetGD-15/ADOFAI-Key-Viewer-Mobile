@@ -10,4 +10,11 @@
     <string name="hitbox_editor_discard_message">Несохранённые изменения будут потеряны.</string>
     <string name="hitbox_editor_discard">Отменить</string>
     <string name="hitbox_editor_cancel">Отмена</string>
+    <string name="hitbox_editor_show_toolbar">Панель</string>
+    <string name="hitbox_editor_hide_toolbar">Скрыть панель</string>
+    <string name="hitbox_editor_move_toolbar">Переместить вверх / вниз</string>
+    <string name="hitbox_editor_options">Рамка и фон</string>
+    <string name="hitbox_editor_snap">Прилипание краёв</string>
+    <string name="hitbox_editor_fit_frame">Равномерно по рамке</string>
+    <string name="hitbox_editor_status_dims">Зона %1$s (%2$d×%3$d)</string>
 </resources>

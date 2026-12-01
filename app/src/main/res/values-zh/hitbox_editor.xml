@@ -10,4 +10,11 @@
     <string name="hitbox_editor_discard_message">未保存的更改将会丢失。</string>
     <string name="hitbox_editor_discard">放弃</string>
     <string name="hitbox_editor_cancel">取消</string>
+    <string name="hitbox_editor_show_toolbar">控制栏</string>
+    <string name="hitbox_editor_hide_toolbar">隐藏控制栏</string>
+    <string name="hitbox_editor_move_toolbar">切换顶部 / 底部</string>
+    <string name="hitbox_editor_options">参考框与背景</string>
+    <string name="hitbox_editor_snap">边缘吸附</string>
+    <string name="hitbox_editor_fit_frame">在参考框内均分</string>
+    <string name="hitbox_editor_status_dims">区域 %1$s (%2$d×%3$d)</string>
 </resources>

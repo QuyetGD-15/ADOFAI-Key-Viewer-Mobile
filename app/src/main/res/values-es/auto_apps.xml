@@ -19,4 +19,10 @@
     <string name="auto_apps_load_error">No se pudieron cargar las aplicaciones. Reintenta o cancela; la selección guardada no ha cambiado.</string>
     <string name="auto_apps_dont_show_again">No volver a mostrar</string>
     <string name="auto_apps_info_title">Cómo funciona</string>    <string name="auto_apps_xiaomi_short">MIUI/HyperOS puede limitar la actividad en segundo plano. Elige Sin restricciones para Key Viewer si la visualización automática no funciona.</string>    <string name="auto_apps_picker_hint">Selecciona las aplicaciones que deben mostrar la superposición automáticamente</string>    <string name="auto_apps_xiaomi_title">Aviso para dispositivos Xiaomi/POCO</string>
+    <string name="auto_apps_filter_all">Todas</string>
+    <string name="auto_apps_filter_games">Juegos</string>
+    <string name="auto_apps_filter_selected">Seleccionadas</string>
+    <string name="auto_apps_clear_all">Limpiar</string>
+    <string name="auto_apps_game_badge">Juego</string>
+    <string name="auto_apps_no_selected">No hay aplicaciones seleccionadas.</string>
 </resources>

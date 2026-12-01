@@ -2,6 +2,7 @@ package com.quyetgd.keyvieweroverlay.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.view.WindowManager
 
 data class HitboxRect(
     val x: Float,
@@ -89,6 +90,23 @@ object HitboxRepository {
     fun hasSavedHitboxes(pref: SharedPreferences, keyMode: Int): Boolean =
         pref.contains(hitboxKey(keyMode, 0, "x")) &&
             pref.contains(hitboxKey(keyMode, 0, "w"))
+
+    fun ensureInitializedForDisplay(
+        context: Context,
+        windowManager: WindowManager,
+        keyMode: Int
+    ) {
+        val hitboxPref = prefs(context)
+        if (!hitboxPref.getBoolean(KEY_FIRST_RUN, true) && hasSavedHitboxes(hitboxPref, keyMode)) {
+            return
+        }
+        val realMetrics = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getRealMetrics(realMetrics)
+        val screenWidth = maxOf(realMetrics.widthPixels, realMetrics.heightPixels).toFloat()
+        val screenHeight = minOf(realMetrics.widthPixels, realMetrics.heightPixels).toFloat()
+        loadOrInitHitboxes(hitboxPref, keyMode, screenWidth, screenHeight)
+    }
 
     fun loadOrInitHitboxes(
         pref: SharedPreferences,

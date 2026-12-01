@@ -14,4 +14,19 @@
 <string name="permission_open_settings">Abrir ajustes de Accesibilidad</string>
 <string name="permission_manage">Gestionar en Ajustes</string>
 <string name="permission_close">Cerrar</string>
+<string name="permission_battery_title">Optimización de batería · Segundo plano</string>
+<string name="permission_battery_ready">Sin restricciones · Segundo plano estable</string>
+<string name="permission_battery_needed">Optimización activa · Puede cerrarse en segundo plano</string>
+<string name="permission_battery_restricted">Segundo plano restringido · Requiere permiso</string>
+<string name="permission_battery_purpose">Desactiva la optimización de batería para que Android no cierre el servicio de Key Viewer ni el cambio automático por juego.</string>
+<string name="permission_battery_steps">1. Pulsa Desactivar optimización ahora.\n2. Elige Permitir / Sin restricciones.\n3. Vuelve aquí y el estado se verificará automáticamente.</string>
+<string name="permission_battery_xiaomi_steps">1. Pulsa Desactivar optimización ahora.\n2. Elige Permitir si aparece el diálogo del sistema o Sin restricciones en los ajustes de batería MIUI/HyperOS.\n3. Vuelve aquí para confirmar automáticamente.</string>
+<string name="permission_battery_scope">Key Viewer solo permanece activo en segundo plano cuando la superposición o la detección automática están activadas.</string>
+<string name="permission_battery_fix_now">Desactivar optimización</string>
+<string name="permission_battery_manage">Revisar ajustes de batería</string>
+<string name="permission_notifications_title">Notificaciones · Control rápido</string>
+<string name="permission_notifications_purpose">Se necesita el permiso de notificaciones para mostrar la notificación de control rápido de Key Viewer y Mostrar toques.</string>
+<string name="permission_notifications_steps">1. Pulsa Abrir ajustes de notificaciones.\n2. Activa Permitir notificaciones para Key Viewer Overlay.\n3. Vuelve y activa de nuevo la superposición.</string>
+<string name="permission_notifications_btn">Abrir ajustes de notificaciones</string>
+<string name="permission_steps_heading">Pasos para activar</string>
 </resources>

@@ -10,4 +10,11 @@
     <string name="hitbox_editor_discard_message">保存していない変更は失われます。</string>
     <string name="hitbox_editor_discard">破棄</string>
     <string name="hitbox_editor_cancel">キャンセル</string>
+    <string name="hitbox_editor_show_toolbar">操作</string>
+    <string name="hitbox_editor_hide_toolbar">バーを隠す</string>
+    <string name="hitbox_editor_move_toolbar">上下を切替</string>
+    <string name="hitbox_editor_options">枠と背景</string>
+    <string name="hitbox_editor_snap">端にスナップ</string>
+    <string name="hitbox_editor_fit_frame">枠に均等配置</string>
+    <string name="hitbox_editor_status_dims">領域 %1$s (%2$d×%3$d)</string>
 </resources>

@@ -22,4 +22,10 @@
     <string name="auto_apps_xiaomi_short">MIUI/HyperOS may restrict background activity. Choose “No restrictions” for Key Viewer if auto-show does not work.</string>
     <string name="auto_apps_picker_hint">Select the apps that should show the overlay automatically</string>
     <string name="auto_apps_xiaomi_title">Note for Xiaomi/POCO devices</string>
+    <string name="auto_apps_filter_all">All</string>
+    <string name="auto_apps_filter_games">Games</string>
+    <string name="auto_apps_filter_selected">Selected</string>
+    <string name="auto_apps_clear_all">Clear</string>
+    <string name="auto_apps_game_badge">Game</string>
+    <string name="auto_apps_no_selected">No apps selected yet.</string>
 </resources>

@@ -14,4 +14,19 @@
 <string name="permission_open_settings">Open Accessibility settings</string>
 <string name="permission_manage">Manage in Settings</string>
 <string name="permission_close">Close</string>
+<string name="permission_battery_title">Battery optimization · Background</string>
+<string name="permission_battery_ready">Unrestricted · Background active</string>
+<string name="permission_battery_needed">Battery optimization on · May stop service</string>
+<string name="permission_battery_restricted">Background restricted · Needs attention</string>
+<string name="permission_battery_purpose">Disable battery optimization so Android does not kill the Key Viewer overlay or auto-start per-game tracking in the background.</string>
+<string name="permission_battery_steps">1. Tap Disable optimization now below.\n2. Choose Allow / Unrestricted (No restrictions).\n3. Return here and the status will refresh automatically.</string>
+<string name="permission_battery_xiaomi_steps">1. Tap Disable optimization now below.\n2. Choose Allow if a system prompt appears, or set Battery saver to No restrictions in MIUI/HyperOS settings.\n3. Return here to verify automatically.</string>
+<string name="permission_battery_scope">Key Viewer only runs in the background while the overlay or per-app auto toggle is active, avoiding unnecessary battery drain.</string>
+<string name="permission_battery_fix_now">Disable optimization now</string>
+<string name="permission_battery_manage">Check battery settings</string>
+<string name="permission_notifications_title">Notifications · Quick controls</string>
+<string name="permission_notifications_purpose">Notification permission is needed to display the quick toggle notification for Key Viewer and Show Touches while the overlay is active.</string>
+<string name="permission_notifications_steps">1. Tap Open notification settings below.\n2. Turn on Allow notifications for Key Viewer Overlay.\n3. Return here and turn the overlay switch back on.</string>
+<string name="permission_notifications_btn">Open notification settings</string>
+<string name="permission_steps_heading">How to enable</string>
 </resources>

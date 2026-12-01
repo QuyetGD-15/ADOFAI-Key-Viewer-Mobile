@@ -7,7 +7,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -18,6 +19,7 @@ import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.Filter
 import android.widget.ImageButton
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,12 +27,15 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.quyetgd.keyvieweroverlay.data.HitboxRepository
 import com.quyetgd.keyvieweroverlay.data.KeyViewerPreferences
 import com.quyetgd.keyvieweroverlay.data.SupportedLanguages
+import com.quyetgd.keyvieweroverlay.permissions.OverlayAutoStartPolicy
 import com.quyetgd.keyvieweroverlay.ui.KeyMappingDialog
 import com.quyetgd.keyvieweroverlay.ui.suppressCrossOrientationTransition
 import kotlinx.coroutines.CancellationException
@@ -45,7 +50,6 @@ import java.util.Locale
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val REQUEST_POST_NOTIFICATIONS = 102
         private const val SHIZUKU_ACTION = "moe.shizuku.privileged.api.intent.action.BINDER_RECEIVED"
     }
 
@@ -56,17 +60,26 @@ class MainActivity : AppCompatActivity() {
         TouchAccessibilitySetup(
             activity = this,
             isTouch = { KeyViewerPreferences.getInputSource(prefs) == KeyViewerPreferences.INPUT_TOUCH },
-            refresh = { if (::btnAccessibility.isInitialized) refreshPermissionAndOverlayUI() }
+            refresh = { if (::btnAccessibility.isInitialized) refreshPermissionAndOverlayUI() },
+            onRequestNotifications = {
+                awaitingPermissionGrant = true
+                requestNotificationsSmart()
+            }
         )
     }
 
     private lateinit var btnCheck: Button
+    private lateinit var cardOverlayHero: MaterialCardView
+    private lateinit var dotOverlayState: View
+    private lateinit var tvOverlaySubtitle: TextView
     private lateinit var switchOverlay: MaterialSwitch
-    private lateinit var btnConfigHitbox: Button
+    private lateinit var btnConfigHitbox: MaterialButton
     private lateinit var btnConfigKeyViewer: Button
     private lateinit var btnSelectApps: Button
     private lateinit var dropdownKeyMode: AutoCompleteTextView
     private lateinit var toggleInputSource: MaterialButtonToggleGroup
+    private lateinit var btnSourceTouch: MaterialButton
+    private lateinit var btnSourceKeyboard: MaterialButton
     private lateinit var cardShizuku: View
     private lateinit var cardAccessibility: View
     private lateinit var btnAccessibility: Button
@@ -75,6 +88,8 @@ class MainActivity : AppCompatActivity() {
 
     private var suppressOverlaySwitchListener = false
     private var suppressInputSourceListener = false
+    private var lastPermissionsReady: Boolean? = null
+    private var awaitingPermissionGrant = false
 
     private val exportLogLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) {
@@ -93,6 +108,23 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            awaitingPermissionGrant = true
+        } else {
+            awaitingPermissionGrant = false
+            prefs.edit().putBoolean(KeyViewerPreferences.KEY_OVERLAY_WANTED, false).apply()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+            ) {
+                TouchAccessibilitySetup.showNotificationPermissionDialog(this)
+            }
+        }
+        refreshPermissionAndOverlayUI()
     }
 
     private val shizukuReceiver = object : BroadcastReceiver() {
@@ -152,12 +184,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun bindViews() {
         btnCheck = findViewById(R.id.btnCheck)
+        cardOverlayHero = findViewById(R.id.cardOverlayHero)
+        dotOverlayState = findViewById(R.id.dotOverlayState)
+        tvOverlaySubtitle = findViewById(R.id.tvOverlaySubtitle)
         switchOverlay = findViewById(R.id.switchOverlay)
         btnConfigHitbox = findViewById(R.id.btnConfigHitbox)
         btnConfigKeyViewer = findViewById(R.id.btnConfigKeyViewer)
         btnSelectApps = findViewById(R.id.btnSelectApps)
         dropdownKeyMode = findViewById(R.id.dropdownKeyMode)
         toggleInputSource = findViewById(R.id.toggleInputSource)
+        btnSourceTouch = findViewById(R.id.btnSourceTouch)
+        btnSourceKeyboard = findViewById(R.id.btnSourceKeyboard)
         cardShizuku = findViewById(R.id.cardShizuku)
         cardAccessibility = findViewById(R.id.cardAccessibility)
         btnAccessibility = findViewById(R.id.btnAccessibility)
@@ -181,6 +218,7 @@ class MainActivity : AppCompatActivity() {
             else R.id.btnSourceTouch
         )
         suppressInputSourceListener = false
+        styleInputSourceButtons()
         applyInputSourceViews(initialSource)
 
         toggleInputSource.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -190,6 +228,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 KeyViewerPreferences.INPUT_TOUCH
             }
+            styleInputSourceButtons()
             val currentSource = KeyViewerPreferences.getInputSource(prefs)
             if (newSource == currentSource) return@addOnButtonCheckedListener
 
@@ -230,10 +269,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun styleInputSourceButtons() {
+        val checkedId = toggleInputSource.checkedButtonId
+        listOf(btnSourceTouch, btnSourceKeyboard).forEach { btn ->
+            val selected = btn.id == checkedId
+            btn.backgroundTintList = ColorStateList.valueOf(
+                if (selected) 0xFF4C1D95.toInt() else 0xFF161620.toInt()
+            )
+            btn.strokeColor = ColorStateList.valueOf(
+                if (selected) 0xFFA78BFA.toInt() else 0xFF3E3E52.toInt()
+            )
+            val tintColor = if (selected) Color.WHITE else 0xFF9CA3AF.toInt()
+            btn.setTextColor(tintColor)
+            btn.iconTint = ColorStateList.valueOf(tintColor)
+        }
+    }
+
     private fun applyInputSourceViews(source: String) {
         val isKeyboard = source == KeyViewerPreferences.INPUT_KEYBOARD
         cardShizuku.visibility = if (isKeyboard) View.GONE else View.VISIBLE
         cardAccessibility.visibility = View.VISIBLE
+        btnConfigHitbox.setIconResource(if (isKeyboard) R.drawable.ic_keyboard else R.drawable.ic_touch_app)
         btnConfigHitbox.text = getString(if (isKeyboard) R.string.main_btn_mapping else R.string.config_hitbox)
     }
 
@@ -241,8 +297,12 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnTouchInfo).setOnClickListener { touchSetup.showDetails(true) }
         findViewById<Button>(R.id.btnAccessibilityInfo).setOnClickListener { touchSetup.showDetails(false) }
 
-        btnAccessibility.setOnClickListener { TouchAccessibilitySetup.openSettings(this) }
+        btnAccessibility.setOnClickListener {
+            awaitingPermissionGrant = true
+            TouchAccessibilitySetup.openSettings(this)
+        }
         btnCheck.setOnClickListener {
+            awaitingPermissionGrant = true
             touchSetup.request()
             refreshPermissionAndOverlayUI()
         }
@@ -278,6 +338,7 @@ class MainActivity : AppCompatActivity() {
         btnSelectApps.setOnClickListener { AutoAppsDialog.show(this) }
 
         findViewById<Button>(R.id.btnAgreeAccessibility)?.setOnClickListener {
+            awaitingPermissionGrant = true
             TouchAccessibilitySetup.openSettings(this)
             layoutAccessibilityPrompt?.visibility = View.GONE
         }
@@ -310,18 +371,29 @@ class MainActivity : AppCompatActivity() {
             if (isChecked) {
                 prefs.edit().putBoolean(KeyViewerPreferences.KEY_OVERLAY_WANTED, true).apply()
                 if (!allOverlayPermissionsReady()) {
+                    awaitingPermissionGrant = true
                     setOverlaySwitchChecked(false)
                     requestMissingOverlayPermission()
                     return@setOnCheckedChangeListener
                 }
+                awaitingPermissionGrant = false
                 startOverlayService()
             } else {
+                awaitingPermissionGrant = false
                 prefs.edit()
                     .putBoolean(KeyViewerPreferences.KEY_OVERLAY_WANTED, false)
                     .putBoolean(KeyViewerPreferences.KEY_RESTORE_AFTER_CONFIG, false)
                     .apply()
                 stopService(Intent(this, OverlayService::class.java))
-                switchOverlay.text = getString(R.string.overlay_start_hint)
+            }
+            syncSwitchVisualState()
+        }
+        cardOverlayHero.setOnClickListener {
+            if (switchOverlay.isEnabled) {
+                switchOverlay.toggle()
+            } else {
+                awaitingPermissionGrant = true
+                requestMissingOverlayPermission()
             }
         }
         syncSwitchVisualState()
@@ -331,20 +403,52 @@ class MainActivity : AppCompatActivity() {
         suppressOverlaySwitchListener = true
         switchOverlay.isChecked = checked
         suppressOverlaySwitchListener = false
-        switchOverlay.text = getString(if (checked) R.string.overlay_use_notification else R.string.overlay_start_hint)
     }
 
     private fun syncSwitchVisualState() {
         val running = OverlayService.isRunning
+        val ready = allOverlayPermissionsReady()
         if (switchOverlay.isChecked != running) {
             setOverlaySwitchChecked(running)
-        } else {
-            val expectedText = getString(if (running) R.string.overlay_use_notification else R.string.overlay_start_hint)
-            if (switchOverlay.text != expectedText) {
-                switchOverlay.text = expectedText
+        }
+        switchOverlay.isEnabled = running || ready
+
+        when {
+            running -> {
+                cardOverlayHero.setCardBackgroundColor(0xFF172529.toInt())
+                cardOverlayHero.strokeColor = 0x882DD4BF.toInt()
+                dotOverlayState.backgroundTintList = ColorStateList.valueOf(0xFF2DD4BF.toInt())
+                tvOverlaySubtitle.setText(R.string.overlay_use_notification)
+                tvOverlaySubtitle.setTextColor(0xFF86EFAC.toInt())
+            }
+            ready -> {
+                cardOverlayHero.setCardBackgroundColor(0xFF1D1B2A.toInt())
+                cardOverlayHero.strokeColor = 0x668B5CF6.toInt()
+                dotOverlayState.backgroundTintList = ColorStateList.valueOf(0xFFA78BFA.toInt())
+                tvOverlaySubtitle.setText(R.string.overlay_start_hint)
+                tvOverlaySubtitle.setTextColor(0xFFD1D5DB.toInt())
+            }
+            else -> {
+                cardOverlayHero.setCardBackgroundColor(0xFF211C1B.toInt())
+                cardOverlayHero.strokeColor = 0x55F59E0B.toInt()
+                dotOverlayState.backgroundTintList = ColorStateList.valueOf(0xFFFFD54F.toInt())
+                tvOverlaySubtitle.setText(missingPermissionHintRes())
+                tvOverlaySubtitle.setTextColor(0xFFFFE082.toInt())
             }
         }
-        switchOverlay.isEnabled = running || allOverlayPermissionsReady()
+    }
+
+    private fun missingPermissionHintRes(): Int {
+        if (!TouchRendererService.isReady(this)) return R.string.overlay_accessibility_required
+        if (KeyViewerPreferences.getInputSource(prefs) == KeyViewerPreferences.INPUT_TOUCH &&
+            !TouchAccessibilitySetup.hasPermission()
+        ) {
+            return R.string.permission_shizuku_required
+        }
+        if (!TouchAccessibilitySetup.isNotificationPermissionGranted(this)) {
+            return R.string.permission_notifications_title
+        }
+        return R.string.overlay_start_hint
     }
 
     private fun setupKeyModeDropdown() {
@@ -390,26 +494,54 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ensureDefaultHitboxesInitialized() {
-        val hitboxPref = HitboxRepository.prefs(this)
-        val keyMode = KeyViewerPreferences.getKeyMode(prefs)
-        if (!hitboxPref.getBoolean(HitboxRepository.KEY_FIRST_RUN, true) &&
-            HitboxRepository.hasSavedHitboxes(hitboxPref, keyMode)
-        ) {
-            return
-        }
-        val realMetrics = android.util.DisplayMetrics()
-        @Suppress("DEPRECATION")
-        windowManager.defaultDisplay.getRealMetrics(realMetrics)
-        val screenWidth = maxOf(realMetrics.widthPixels, realMetrics.heightPixels).toFloat()
-        val screenHeight = minOf(realMetrics.widthPixels, realMetrics.heightPixels).toFloat()
-        HitboxRepository.loadOrInitHitboxes(hitboxPref, keyMode, screenWidth, screenHeight)
+        HitboxRepository.ensureInitializedForDisplay(
+            context = this,
+            windowManager = windowManager,
+            keyMode = KeyViewerPreferences.getKeyMode(prefs)
+        )
     }
 
     private fun refreshPermissionAndOverlayUI() {
         if (!::btnAccessibility.isInitialized) return
-        if (!allOverlayPermissionsReady() && OverlayService.isRunning) {
+        val readyNow = allOverlayPermissionsReady()
+        if (!readyNow && OverlayService.isRunning) {
             stopService(Intent(this, OverlayService::class.java))
         }
+
+        val overlayWantedPref = if (prefs.contains(KeyViewerPreferences.KEY_OVERLAY_WANTED)) {
+            prefs.getBoolean(KeyViewerPreferences.KEY_OVERLAY_WANTED, false)
+        } else {
+            null
+        }
+        val restoreAfterConfig = prefs.getBoolean(KeyViewerPreferences.KEY_RESTORE_AFTER_CONFIG, false)
+
+        if (OverlayAutoStartPolicy.shouldAutoEnableMainSwitch(
+                permissionsReadyNow = readyNow,
+                wasPermissionsReady = lastPermissionsReady,
+                awaitingPermissionGrant = awaitingPermissionGrant,
+                overlayWantedPref = overlayWantedPref,
+                restoreAfterConfig = restoreAfterConfig,
+                isServiceRunning = OverlayService.isRunning
+            )
+        ) {
+            awaitingPermissionGrant = false
+            prefs.edit()
+                .putBoolean(KeyViewerPreferences.KEY_OVERLAY_WANTED, true)
+                .putBoolean(KeyViewerPreferences.KEY_RESTORE_AFTER_CONFIG, false)
+                .apply()
+            mainHandler.removeCallbacks(restoreOverlayRunnable)
+            if (restoreAfterConfig) {
+                // Allow display transition from landscape config back to portrait to settle first.
+                setOverlaySwitchChecked(true)
+                mainHandler.postDelayed(restoreOverlayRunnable, 200L)
+            } else {
+                startOverlayService()
+            }
+        } else if (restoreAfterConfig) {
+            prefs.edit().putBoolean(KeyViewerPreferences.KEY_RESTORE_AFTER_CONFIG, false).apply()
+        }
+
+        lastPermissionsReady = readyNow
         touchSetup.updateCards()
         syncSwitchVisualState()
     }
@@ -430,12 +562,13 @@ class MainActivity : AppCompatActivity() {
     private fun allOverlayPermissionsReady(): Boolean {
         val inputSource = KeyViewerPreferences.getInputSource(prefs)
         val inputReady = inputSource != KeyViewerPreferences.INPUT_TOUCH || TouchAccessibilitySetup.hasPermission()
-        val notificationReady = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        return TouchRendererService.isReady(this) && inputReady && notificationReady
+        return TouchRendererService.isReady(this) &&
+            inputReady &&
+            TouchAccessibilitySetup.isNotificationPermissionGranted(this)
     }
 
     private fun requestMissingOverlayPermission() {
+        awaitingPermissionGrant = true
         if (!TouchRendererService.isReady(this)) {
             Toast.makeText(this, getString(R.string.overlay_accessibility_required), Toast.LENGTH_LONG).show()
             TouchAccessibilitySetup.openSettings(this)
@@ -443,31 +576,15 @@ class MainActivity : AppCompatActivity() {
             !TouchAccessibilitySetup.hasPermission()
         ) {
             touchSetup.request()
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_POST_NOTIFICATIONS)
+        } else if (!TouchAccessibilitySetup.isNotificationPermissionGranted(this)) {
+            requestNotificationsSmart()
         }
     }
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_POST_NOTIFICATIONS) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                if (allOverlayPermissionsReady() &&
-                    prefs.getBoolean(KeyViewerPreferences.KEY_OVERLAY_WANTED, false) &&
-                    !OverlayService.isRunning
-                ) {
-                    startOverlayService()
-                }
-            } else {
-                prefs.edit().putBoolean(KeyViewerPreferences.KEY_OVERLAY_WANTED, false).apply()
-            }
-            refreshPermissionAndOverlayUI()
+    private fun requestNotificationsSmart() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        TouchAccessibilitySetup.handleNotificationPermissionAction(this) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
@@ -485,6 +602,7 @@ class MainActivity : AppCompatActivity() {
             !OverlayService.isRunning
         ) {
             startOverlayService()
+            syncSwitchVisualState()
         }
     }
 
@@ -560,27 +678,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (!::switchOverlay.isInitialized) return
-        touchSetup.resume()
         AppState.isAppVisible = true
-
-        val wasReturningFromConfig = prefs.getBoolean(KeyViewerPreferences.KEY_RESTORE_AFTER_CONFIG, false)
-        val shouldRestore = wasReturningFromConfig ||
-            prefs.getBoolean(KeyViewerPreferences.KEY_OVERLAY_WANTED, false) ||
-            (!prefs.contains(KeyViewerPreferences.KEY_OVERLAY_WANTED) && allOverlayPermissionsReady())
-        mainHandler.removeCallbacks(restoreOverlayRunnable)
-        if (shouldRestore && allOverlayPermissionsReady() && !OverlayService.isRunning) {
-            prefs.edit().putBoolean(KeyViewerPreferences.KEY_OVERLAY_WANTED, true).apply()
-            if (wasReturningFromConfig) {
-                // Allow the display transition back to portrait to settle before adding overlay windows.
-                setOverlaySwitchChecked(true)
-                mainHandler.postDelayed(restoreOverlayRunnable, 200L)
-            } else {
-                startOverlayService()
-            }
-        }
-        prefs.edit().putBoolean(KeyViewerPreferences.KEY_RESTORE_AFTER_CONFIG, false).apply()
-
-        refreshPermissionAndOverlayUI()
+        touchSetup.resume()
         mainHandler.removeCallbacks(statusSyncRunnable)
         mainHandler.post(statusSyncRunnable)
     }
@@ -604,6 +703,5 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         Shizuku.removeBinderDeadListener(binderDeadListener)
-        mainHandler.removeCallbacksAndMessages(null)
     }
 }

@@ -10,4 +10,11 @@
     <string name="hitbox_editor_discard_message">Se perderán los cambios sin guardar.</string>
     <string name="hitbox_editor_discard">Descartar</string>
     <string name="hitbox_editor_cancel">Cancelar</string>
+    <string name="hitbox_editor_show_toolbar">Controles</string>
+    <string name="hitbox_editor_hide_toolbar">Ocultar barra</string>
+    <string name="hitbox_editor_move_toolbar">Mover arriba / abajo</string>
+    <string name="hitbox_editor_options">Marco y fondo</string>
+    <string name="hitbox_editor_snap">Ajustar bordes</string>
+    <string name="hitbox_editor_fit_frame">Ajustar al marco</string>
+    <string name="hitbox_editor_status_dims">Área %1$s (%2$d×%3$d)</string>
 </resources>

@@ -2,39 +2,32 @@ package com.quyetgd.keyvieweroverlay
 
 import android.app.AppOpsManager
 import android.app.Dialog
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
-import android.net.Uri
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
-import android.provider.Settings
-import android.text.InputType
-import android.text.SpannableString
-import android.text.TextUtils
-import android.text.style.ForegroundColorSpan
-import android.text.style.RelativeSizeSpan
-import android.text.style.StyleSpan
-import android.util.TypedValue
-import android.view.Gravity
+import android.util.LruCache
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.view.inputmethod.InputMethodManager
-import android.widget.Button
-import android.widget.CheckBox
-import android.widget.FrameLayout
-import android.widget.LinearLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.ProgressBar
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.lifecycleScope
@@ -42,22 +35,29 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import com.quyetgd.keyvieweroverlay.data.KeyViewerPreferences
+import com.quyetgd.keyvieweroverlay.permissions.BatteryOptimizationHelper
+import com.quyetgd.keyvieweroverlay.ui.AutoAppFilter
+import com.quyetgd.keyvieweroverlay.ui.AutoAppItem
+import com.quyetgd.keyvieweroverlay.ui.AutoAppsLogic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
-/** Auto-start app picker. Draft selection is written only when the user taps Save. */
+/** Auto-start app picker. Draft selection is persisted only when the user taps Save. */
 class AutoAppsDialog : DialogFragment() {
+
     companion object {
         private const val TAG = "auto_apps"
+
         fun show(activity: AppCompatActivity) {
             if (!activity.supportFragmentManager.isStateSaved &&
                 activity.supportFragmentManager.findFragmentByTag(TAG) == null
@@ -66,35 +66,75 @@ class AutoAppsDialog : DialogFragment() {
             }
         }
 
-        private fun isXiaomi(): Boolean = listOf("xiaomi", "redmi", "poco", "blackshark", "black shark").any {
-            Build.MANUFACTURER.lowercase(Locale.ROOT).contains(it) ||
-                Build.BRAND.lowercase(Locale.ROOT).contains(it)
+        private val DIFF = object : DiffUtil.ItemCallback<AutoAppItem>() {
+            override fun areItemsTheSame(oldItem: AutoAppItem, newItem: AutoAppItem) =
+                oldItem.pkg == newItem.pkg
+
+            override fun areContentsTheSame(oldItem: AutoAppItem, newItem: AutoAppItem) =
+                oldItem == newItem
         }
     }
 
-    private data class App(val label: String, val pkg: String, val icon: Drawable?)
+    private lateinit var rootView: View
+    private lateinit var tvSubtitle: TextView
+    private lateinit var btnInfo: ImageButton
+    private lateinit var phasePermissionContainer: View
+    private lateinit var phaseAdviceContainer: View
+    private lateinit var phasePickerContainer: View
 
-    private lateinit var root: LinearLayout
-    private lateinit var content: LinearLayout
-    private lateinit var footer: LinearLayout
+    private lateinit var tvPermCardTitle: TextView
+    private lateinit var tvPermCardBody: TextView
+    private lateinit var btnOpenUsageAccess: MaterialButton
+    private lateinit var tvAdviceTitle: TextView
+    private lateinit var tvAdviceBody: TextView
+    private lateinit var cbDontShowAgain: MaterialCheckBox
+
+    private lateinit var etSearch: TextInputEditText
+    private lateinit var toggleFilter: MaterialButtonToggleGroup
+    private lateinit var btnFilterAll: MaterialButton
+    private lateinit var btnFilterGames: MaterialButton
+    private lateinit var btnFilterSelected: MaterialButton
+    private lateinit var btnClearSelected: View
+    private lateinit var tvCount: TextView
+    private lateinit var recyclerView: RecyclerView
+    private lateinit var statePanel: View
+    private lateinit var progressBar: ProgressBar
+    private lateinit var tvState: TextView
+
+    private lateinit var btnCancel: MaterialButton
+    private lateinit var btnSecondary: MaterialButton
+    private lateinit var btnPrimary: MaterialButton
+
+    private lateinit var adapter: AppAdapter
+    private val iconCache = LruCache<String, Drawable>(120)
+
     private var phase = "permission"
     private var query = ""
+    private var activeFilter = AutoAppFilter.ALL
     private var hideAdvice = false
+    private val initialSelected = linkedSetOf<String>()
     private val draft = linkedSetOf<String>()
-    private var apps: List<App>? = null
+    private var allApps: List<AutoAppItem>? = null
     private var loadJob: Job? = null
+    private var loadFailed = false
+    private var suppressFilterCallback = false
+    private var suppressSearchCallback = false
 
     private val usageSettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         phase = if (hasUsageAccess()) nextPhase() else "denied"
-        render()
+        renderPhase()
     }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        val prefs = KeyViewerPreferences.prefs(requireContext())
-        draft.addAll(state?.getStringArrayList("draft") ?: prefs.getStringSet(KeyViewerPreferences.KEY_ALLOWED_APPS, emptySet()).orEmpty())
+        val savedApps = KeyViewerPreferences.prefs(requireContext())
+            .getStringSet(KeyViewerPreferences.KEY_ALLOWED_APPS, emptySet())
+            .orEmpty()
+        initialSelected.addAll(savedApps)
+        draft.addAll(state?.getStringArrayList("draft") ?: savedApps)
         query = state?.getString("query").orEmpty()
         hideAdvice = state?.getBoolean("hideAdvice") ?: false
+        activeFilter = AutoAppFilter.entries.getOrNull(state?.getInt("filter") ?: 0) ?: AutoAppFilter.ALL
         phase = state?.getString("phase") ?: if (hasUsageAccess()) nextPhase() else "permission"
     }
 
@@ -103,48 +143,171 @@ class AutoAppsDialog : DialogFragment() {
         outState.putString("query", query)
         outState.putString("phase", phase)
         outState.putBoolean("hideAdvice", hideAdvice)
+        outState.putInt("filter", activeFilter.ordinal)
         super.onSaveInstanceState(outState)
     }
 
     override fun onCreateDialog(state: Bundle?): Dialog {
-        root = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#211F26"))
-        }
-        content = LinearLayout(requireContext())
-        footer = LinearLayout(requireContext())
-        return MaterialAlertDialogBuilder(requireContext())
-            .setView(root)
+        val inflater = LayoutInflater.from(requireContext())
+        rootView = inflater.inflate(R.layout.dialog_auto_apps, null)
+        bindViews()
+        setupListeners()
+
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setView(rootView)
             .create()
+        dialog.window?.setBackgroundDrawable(
+            GradientDrawable().apply {
+                setColor(0xFF1A1A23.toInt())
+                cornerRadius = dp(20).toFloat()
+            }
+        )
+        return dialog
+    }
+
+    private fun bindViews() {
+        tvSubtitle = rootView.findViewById(R.id.tvAutoAppsSubtitle)
+        btnInfo = rootView.findViewById(R.id.btnAutoAppsInfo)
+        phasePermissionContainer = rootView.findViewById(R.id.phasePermissionContainer)
+        phaseAdviceContainer = rootView.findViewById(R.id.phaseAdviceContainer)
+        phasePickerContainer = rootView.findViewById(R.id.phasePickerContainer)
+
+        tvPermCardTitle = rootView.findViewById(R.id.tvPermCardTitle)
+        tvPermCardBody = rootView.findViewById(R.id.tvPermCardBody)
+        btnOpenUsageAccess = rootView.findViewById(R.id.btnOpenUsageAccess)
+        tvAdviceTitle = rootView.findViewById(R.id.tvAdviceTitle)
+        tvAdviceBody = rootView.findViewById(R.id.tvAdviceBody)
+        cbDontShowAgain = rootView.findViewById(R.id.cbAutoAppsDontShowAgain)
+        cbDontShowAgain.isChecked = hideAdvice
+
+        etSearch = rootView.findViewById(R.id.etAutoAppsSearch)
+        toggleFilter = rootView.findViewById(R.id.toggleAutoAppsFilter)
+        btnFilterAll = rootView.findViewById(R.id.btnFilterAll)
+        btnFilterGames = rootView.findViewById(R.id.btnFilterGames)
+        btnFilterSelected = rootView.findViewById(R.id.btnFilterSelected)
+        btnClearSelected = rootView.findViewById(R.id.btnClearSelectedApps)
+        tvCount = rootView.findViewById(R.id.tvAutoAppsCount)
+        recyclerView = rootView.findViewById(R.id.rvAutoApps)
+        statePanel = rootView.findViewById(R.id.autoAppsStatePanel)
+        progressBar = rootView.findViewById(R.id.pbAutoApps)
+        tvState = rootView.findViewById(R.id.tvAutoAppsState)
+
+        btnCancel = rootView.findViewById(R.id.btnAutoAppsCancel)
+        btnSecondary = rootView.findViewById(R.id.btnAutoAppsSecondary)
+        btnPrimary = rootView.findViewById(R.id.btnAutoAppsPrimary)
+
+        adapter = AppAdapter(requireContext().applicationContext.packageManager)
+        recyclerView.layoutManager = LinearLayoutManager(requireContext())
+        recyclerView.adapter = adapter
+        recyclerView.itemAnimator = null
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootView) { view, insets ->
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(0, 0, 0, ime.bottom)
+            insets
+        }
+    }
+
+    private fun setupListeners() {
+        rootView.findViewById<View>(R.id.btnAutoAppsClose).setOnClickListener { dismiss() }
+        btnCancel.setOnClickListener { dismiss() }
+        btnInfo.setOnClickListener { showInfoDialog() }
+
+        btnOpenUsageAccess.setOnClickListener { openUsageSettings() }
+
+        rootView.findViewById<View>(R.id.btnOpenAppSettings).setOnClickListener {
+            val ctx = requireContext()
+            if (!BatteryOptimizationHelper.openBatteryOptimizationSettings(ctx)) {
+                Toast.makeText(ctx, R.string.auto_apps_settings_error, Toast.LENGTH_LONG).show()
+            }
+        }
+
+        cbDontShowAgain.setOnCheckedChangeListener { _, checked ->
+            hideAdvice = checked
+        }
+
+        btnSecondary.setOnClickListener {
+            allApps = null
+            loadFailed = false
+            startLoadingApps()
+        }
+
+        btnClearSelected.setOnClickListener {
+            draft.clear()
+            updateSelectionSummary()
+            adapter.notifyDataSetChanged()
+            applyFilter()
+        }
+
+        toggleFilter.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked || suppressFilterCallback) return@addOnButtonCheckedListener
+            activeFilter = when (checkedId) {
+                R.id.btnFilterGames -> AutoAppFilter.GAMES
+                R.id.btnFilterSelected -> AutoAppFilter.SELECTED
+                else -> AutoAppFilter.ALL
+            }
+            styleFilterButtons()
+            applyFilter()
+        }
+
+        suppressSearchCallback = true
+        etSearch.setText(query)
+        suppressSearchCallback = false
+        etSearch.doAfterTextChanged {
+            if (suppressSearchCallback) return@doAfterTextChanged
+            query = it?.toString().orEmpty()
+            applyFilter()
+        }
     }
 
     override fun onStart() {
         super.onStart()
         dialog?.window?.apply {
-            setSoftInputMode(
-                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
-                    WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
-            )
-            val metrics = resources.displayMetrics
-            setLayout(
-                (metrics.widthPixels * 0.94f).toInt().coerceAtMost(dp(660)),
-                WindowManager.LayoutParams.WRAP_CONTENT
-            )
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         }
-        loadJob?.cancel()
-        loadJob = null
-        render()
+        renderPhase()
     }
 
-    private fun nextPhase(): String = if (
-        isXiaomi() && !KeyViewerPreferences.prefs(requireContext())
+    override fun onResume() {
+        super.onResume()
+        val ctx = context ?: return
+        if ((phase == "permission" || phase == "denied" || phase == "settings") && hasUsageAccess()) {
+            phase = nextPhase()
+            renderPhase()
+        } else if (phase == "advice" && BatteryOptimizationHelper.isBatteryOptimizationDisabled(ctx)) {
+            // Optimization was just disabled in system settings; proceed automatically to app picker.
+            phase = "picker"
+            renderPhase()
+        }
+    }
+
+    private fun updateDialogBounds() {
+        val dm = resources.displayMetrics
+        val width = (dm.widthPixels * 0.94f).toInt().coerceAtMost(dp(560))
+        val height = if (phase == "picker") {
+            (dm.heightPixels * 0.86f).toInt().coerceAtMost(dp(680))
+        } else {
+            WindowManager.LayoutParams.WRAP_CONTENT
+        }
+        dialog?.window?.setLayout(width, height)
+    }
+
+    private fun nextPhase(): String {
+        val ctx = requireContext()
+        val dismissed = KeyViewerPreferences.prefs(ctx)
             .getBoolean(KeyViewerPreferences.KEY_XIAOMI_WARNING_DISMISSED, false)
-    ) "advice" else "picker"
+        return if (!BatteryOptimizationHelper.isBatteryOptimizationDisabled(ctx) && !dismissed) {
+            "advice"
+        } else {
+            "picker"
+        }
+    }
 
     private fun hasUsageAccess(): Boolean = try {
         val context = requireContext()
         val ops = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
         val mode = if (Build.VERSION.SDK_INT >= 29) {
+            @Suppress("DEPRECATION")
             ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
         } else {
             @Suppress("DEPRECATION")
@@ -155,93 +318,197 @@ class AutoAppsDialog : DialogFragment() {
         false
     }
 
-    private fun render() {
-        if (!isAdded || !::root.isInitialized) return
-        root.removeAllViews()
-        content = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), 0, dp(22), 0)
+    private fun openUsageSettings() {
+        if (hasUsageAccess()) {
+            phase = nextPhase()
+            renderPhase()
+            return
         }
-        footer = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(8), dp(18), dp(14))
+        phase = "settings"
+        val ctx = requireContext()
+        for (intent in BatteryOptimizationHelper.buildUsageAccessIntents(ctx)) {
+            try {
+                usageSettings.launch(intent)
+                return
+            } catch (_: ActivityNotFoundException) {
+            } catch (_: SecurityException) {
+            }
         }
+        phase = "denied"
+        renderPhase()
+        Toast.makeText(ctx, R.string.auto_apps_settings_error, Toast.LENGTH_LONG).show()
+    }
 
-        addHeader()
-        if (phase == "picker") {
-            root.addView(content, LinearLayout.LayoutParams(-1, -2))
-        } else {
-            root.addView(
-                ScrollView(requireContext()).apply {
-                    isFillViewport = true
-                    addView(content)
-                },
-                LinearLayout.LayoutParams(-1, 0, 1f)
+    private fun renderPhase() {
+        if (!isAdded || !::rootView.isInitialized) return
+        updateDialogBounds()
+
+        val isPicker = phase == "picker"
+        val isAdvice = phase == "advice"
+        val isPerm = !isPicker && !isAdvice
+        val isXiaomi = BatteryOptimizationHelper.isXiaomiDevice()
+
+        phasePermissionContainer.visibility = if (isPerm) View.VISIBLE else View.GONE
+        phaseAdviceContainer.visibility = if (isAdvice) View.VISIBLE else View.GONE
+        phasePickerContainer.visibility = if (isPicker) View.VISIBLE else View.GONE
+        btnInfo.visibility = if (isPicker) View.VISIBLE else View.GONE
+
+        tvSubtitle.text = when {
+            isAdvice -> getString(
+                if (isXiaomi) R.string.auto_apps_xiaomi_title else R.string.permission_battery_title
             )
+            isPicker -> getString(R.string.auto_apps_picker_hint)
+            else -> getString(R.string.usage_stats_required)
         }
-        root.addView(footer, LinearLayout.LayoutParams(-1, -2))
+        tvSubtitle.setTextColor(if (isAdvice) 0xFFFFC857.toInt() else 0xFF9CA3AF.toInt())
 
-        when (phase) {
-            "permission", "denied", "settings" -> renderPermission()
-            "advice" -> renderXiaomiAdvice()
-            "picker" -> renderPicker()
+        if (isPerm) {
+            val initial = phase == "permission"
+            tvPermCardTitle.setText(if (initial) R.string.auto_apps_usage_step_title else R.string.auto_apps_usage_denied_title)
+            tvPermCardBody.setText(if (initial) R.string.auto_apps_usage else R.string.auto_apps_denied)
+            btnOpenUsageAccess.setText(if (initial) R.string.auto_apps_open_usage else R.string.auto_apps_retry)
+            btnSecondary.visibility = View.GONE
+            btnPrimary.visibility = View.GONE
+        } else if (isAdvice) {
+            tvAdviceTitle.setText(
+                if (isXiaomi) R.string.auto_apps_xiaomi_title else R.string.permission_battery_title
+            )
+            tvAdviceBody.setText(
+                if (isXiaomi) R.string.permission_battery_xiaomi_steps else R.string.permission_battery_steps
+            )
+            btnSecondary.visibility = View.GONE
+            btnPrimary.visibility = View.VISIBLE
+            btnPrimary.setText(R.string.auto_apps_continue)
+            btnPrimary.setOnClickListener {
+                if (hideAdvice) {
+                    KeyViewerPreferences.prefs(requireContext()).edit()
+                        .putBoolean(KeyViewerPreferences.KEY_XIAOMI_WARNING_DISMISSED, true)
+                        .apply()
+                }
+                phase = "picker"
+                renderPhase()
+            }
+        } else {
+            suppressFilterCallback = true
+            toggleFilter.check(
+                when (activeFilter) {
+                    AutoAppFilter.GAMES -> R.id.btnFilterGames
+                    AutoAppFilter.SELECTED -> R.id.btnFilterSelected
+                    AutoAppFilter.ALL -> R.id.btnFilterAll
+                }
+            )
+            suppressFilterCallback = false
+            styleFilterButtons()
+            updateSelectionSummary()
+
+            btnPrimary.visibility = View.VISIBLE
+            btnPrimary.setText(R.string.auto_apps_save)
+            btnPrimary.setOnClickListener {
+                val ctx = requireContext()
+                KeyViewerPreferences.prefs(ctx).edit()
+                    .putStringSet(KeyViewerPreferences.KEY_ALLOWED_APPS, draft.toSet())
+                    .apply()
+                KeyViewerPreferences.sendOverlayBroadcast(ctx, KeyViewerPreferences.ACTION_UPDATE_CONFIG)
+                dismiss()
+            }
+
+            if (allApps != null) {
+                applyFilter()
+            } else {
+                startLoadingApps()
+            }
         }
     }
 
-    private fun addHeader() {
-        val header = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(20), dp(22), dp(10))
-        }
-        val top = LinearLayout(requireContext()).apply {
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val titleBlock = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        }
-        titleBlock.addView(TextView(requireContext()).apply {
-            setText(R.string.auto_apps_title)
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 23f)
-            setTypeface(typeface, Typeface.BOLD)
-        })
-        titleBlock.addView(TextView(requireContext()).apply {
-            text = when (phase) {
-                "advice" -> getString(R.string.xiaomi_warning_title)
-                "picker" -> getString(R.string.auto_apps_picker_hint)
-                else -> getString(R.string.usage_stats_required)
+    private fun startLoadingApps() {
+        if (loadJob?.isActive == true) return
+        loadFailed = false
+        statePanel.visibility = View.VISIBLE
+        progressBar.visibility = View.VISIBLE
+        tvState.setText(R.string.auto_apps_loading)
+        btnSecondary.visibility = View.GONE
+
+        val context = requireContext().applicationContext
+        loadJob = lifecycleScope.launch {
+            try {
+                val loaded = withContext(Dispatchers.IO) {
+                    val pm = context.packageManager
+                    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    val raw = pm.queryIntentActivities(intent, 0)
+                        .filter { it.activityInfo.packageName != context.packageName }
+                        .distinctBy { it.activityInfo.packageName }
+                        .map { resolveInfo ->
+                            val pkg = resolveInfo.activityInfo.packageName
+                            val appInfo = resolveInfo.activityInfo.applicationInfo
+                            val isGame = (appInfo.flags and ApplicationInfo.FLAG_IS_GAME) != 0 ||
+                                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                    appInfo.category == ApplicationInfo.CATEGORY_GAME) ||
+                                AutoAppsLogic.isKnownGamePackage(pkg)
+                            val label = runCatching { resolveInfo.loadLabel(pm).toString() }
+                                .getOrDefault(pkg)
+                                .ifBlank { pkg }
+                            AutoAppItem(
+                                label = label,
+                                pkg = pkg,
+                                isGame = isGame,
+                                initiallySelected = pkg in initialSelected
+                            )
+                        }
+                    AutoAppsLogic.sortInitial(raw)
+                }
+                if (!isAdded) return@launch
+                allApps = loaded
+                applyFilter()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (!isAdded) return@launch
+                loadFailed = true
+                progressBar.visibility = View.GONE
+                statePanel.visibility = View.VISIBLE
+                tvState.setText(R.string.auto_apps_load_error)
+                btnSecondary.visibility = if (phase == "picker") View.VISIBLE else View.GONE
+            } finally {
+                loadJob = null
             }
-            setTextColor(if (phase == "advice") 0xFFFFC857.toInt() else 0xFFBDB8C8.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(4), 0, 0)
-        })
-        top.addView(titleBlock)
-        if (phase == "picker") {
-            top.addView(TextView(requireContext()).apply {
-                text = "ⓘ"
-                contentDescription = getString(R.string.auto_apps_explanation)
-                gravity = Gravity.CENTER
-                setTextColor(0xFFD8C7FF.toInt())
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 25f)
-                setOnClickListener { showInfoDialog() }
-                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-            })
         }
-        top.addView(TextView(requireContext()).apply {
-            text = "×"
-            contentDescription = getString(R.string.auto_apps_cancel)
-            gravity = Gravity.CENTER
-            setTextColor(0xFFD8C7FF.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 27f)
-            setOnClickListener { dismiss() }
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-        })
-        header.addView(top)
-        root.addView(header, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun applyFilter() {
+        val loaded = allApps ?: return
+        val visible = AutoAppsLogic.filterItems(loaded, activeFilter, query, draft)
+        progressBar.visibility = View.GONE
+        statePanel.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
+        btnSecondary.visibility = if (loaded.isEmpty() || loadFailed) View.VISIBLE else View.GONE
+        if (visible.isEmpty()) {
+            tvState.setText(
+                when {
+                    loaded.isEmpty() -> R.string.auto_apps_empty
+                    activeFilter == AutoAppFilter.SELECTED && query.isBlank() -> R.string.auto_apps_no_selected
+                    else -> R.string.auto_apps_no_results
+                }
+            )
+        }
+        adapter.submitList(visible)
+    }
+
+    private fun updateSelectionSummary() {
+        tvCount.text = getString(R.string.auto_apps_count, draft.size)
+        btnClearSelected.visibility = if (draft.isNotEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun styleFilterButtons() {
+        val checkedId = toggleFilter.checkedButtonId
+        listOf(btnFilterAll, btnFilterGames, btnFilterSelected).forEach { btn ->
+            val selected = btn.id == checkedId
+            btn.backgroundTintList = ColorStateList.valueOf(
+                if (selected) 0xFF4C1D95.toInt() else 0xFF1A1A23.toInt()
+            )
+            btn.strokeColor = ColorStateList.valueOf(
+                if (selected) 0xFFA78BFA.toInt() else 0xFF3E3E50.toInt()
+            )
+            btn.setTextColor(if (selected) Color.WHITE else 0xFFD1D5DB.toInt())
+        }
     }
 
     private fun showInfoDialog() {
@@ -252,319 +519,101 @@ class AutoAppsDialog : DialogFragment() {
             .show()
     }
 
-    private fun renderPermission() {
-        val card = card(0x3326B9B0, R.color.md3_primary_variant)
-        val box = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-        }
-        box.addView(TextView(requireContext()).apply {
-            setText(
-                if (phase == "permission") R.string.auto_apps_usage_step_title
-                else R.string.auto_apps_usage_denied_title
-            )
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-            setTypeface(typeface, Typeface.BOLD)
-        })
-        box.addView(TextView(requireContext()).apply {
-            setText(if (phase == "permission") R.string.auto_apps_usage else R.string.auto_apps_denied)
-            setTextColor(0xFFD0CBD7.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setLineSpacing(dp(2).toFloat(), 1f)
-            setPadding(0, dp(10), 0, dp(14))
-        })
-        val action = button(if (phase == "permission") R.string.auto_apps_open_usage else R.string.auto_apps_retry, true) {
-            if (hasUsageAccess()) {
-                phase = nextPhase()
-                render()
-            } else {
-                phase = "settings"
-                try {
-                    usageSettings.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                } catch (_: Exception) {
-                    phase = "denied"
-                    render()
-                    settingsError()
-                }
-            }
-        }
-        box.addView(action)
-        card.addView(box)
-        content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        addFooterCancel()
-    }
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    private fun renderXiaomiAdvice() {
-        val warning = card(0x332F2612, null).apply { strokeColor = 0xFFFFC857.toInt() }
-        val box = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(16))
-        }
-        box.addView(TextView(requireContext()).apply {
-            text = getString(R.string.auto_apps_xiaomi_title)
-            setTextColor(0xFFFFD166.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setTypeface(typeface, Typeface.BOLD)
-        })
-        box.addView(TextView(requireContext()).apply {
-            setText(R.string.auto_apps_xiaomi_short)
-            setTextColor(0xFFFFE7A6.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setLineSpacing(dp(2).toFloat(), 1f)
-            setPadding(0, dp(8), 0, 0)
-        })
-        warning.addView(box)
-        content.addView(warning, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+    private inner class AppAdapter(
+        private val pm: PackageManager
+    ) : ListAdapter<AutoAppItem, AppAdapter.AppHolder>(DIFF) {
 
-        val open = button(R.string.auto_apps_open_settings, true) {
-            val context = requireContext()
-            try {
-                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
-            } catch (_: Exception) {
-                try {
-                    startActivity(Intent(Settings.ACTION_SETTINGS))
-                } catch (_: Exception) {
-                    settingsError()
-                }
-            }
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AppHolder {
+            val view = LayoutInflater.from(parent.context).inflate(R.layout.item_auto_app, parent, false)
+            return AppHolder(view)
         }
-        content.addView(open, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-        content.addView(CheckBox(requireContext()).apply {
-            setText(R.string.auto_apps_dont_show_again)
-            setTextColor(0xFFD0CBD7.toInt())
-            isChecked = hideAdvice
-            setOnCheckedChangeListener { _, checked -> hideAdvice = checked }
-        })
-        addFooterCancel()
-        addFooterAction(R.string.auto_apps_continue, true) {
-            if (hideAdvice) {
-                KeyViewerPreferences.prefs(requireContext()).edit()
-                    .putBoolean(KeyViewerPreferences.KEY_XIAOMI_WARNING_DISMISSED, true)
-                    .apply()
-            }
-            phase = "picker"
-            render()
-        }
-    }
-
-    private fun renderPicker() {
-        val count = TextView(requireContext()).apply {
-            text = getString(R.string.auto_apps_count, draft.size)
-            setTextColor(0xFFD8C7FF.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(2), 0, 0, dp(8))
-        }
-        content.addView(count)
-        fun updateCount() {
-            count.text = getString(R.string.auto_apps_count, draft.size)
-        }
-
-        val searchLayout = TextInputLayout(requireContext()).apply {
-            hint = getString(R.string.auto_apps_search)
-            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-            endIconMode = TextInputLayout.END_ICON_CLEAR_TEXT
-        }
-        val search = TextInputEditText(searchLayout.context).apply {
-            inputType = InputType.TYPE_CLASS_TEXT
-            setSingleLine(true)
-            setText(query)
-            contentDescription = getString(R.string.auto_apps_search)
-            setOnFocusChangeListener { view, focused ->
-                if (focused) showKeyboard(view)
-            }
-        }
-        searchLayout.addView(search)
-        content.addView(searchLayout, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
-
-        val status = TextView(requireContext()).apply {
-            setText(R.string.auto_apps_loading)
-            gravity = Gravity.CENTER
-            setTextColor(0xFFBDB8C8.toInt())
-            setPadding(dp(16), dp(24), dp(16), dp(24))
-        }
-        val progress = ProgressBar(requireContext())
-        val statePanel = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            addView(progress, LinearLayout.LayoutParams(dp(32), dp(32)))
-            addView(status, LinearLayout.LayoutParams(-1, -2))
-        }
-        val adapter = AppAdapter { updateCount() }
-        val rows = RecyclerView(requireContext()).apply {
-            layoutManager = LinearLayoutManager(context)
-            this.adapter = adapter
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            clipToPadding = false
-        }
-        val listSurface = card(0x331E1E1E, R.color.md3_primary_variant)
-        listSurface.addView(
-            FrameLayout(requireContext()).apply {
-                addView(rows, FrameLayout.LayoutParams(-1, -1))
-                addView(statePanel, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
-            },
-            ViewGroup.LayoutParams(-1, -1)
-        )
-        val listHeight = minOf(dp(360), (resources.displayMetrics.heightPixels * 0.40f).toInt())
-        content.addView(listSurface, LinearLayout.LayoutParams(-1, listHeight))
-
-        fun filter() {
-            val loaded = apps ?: return
-            val visible = loaded.filter { it.label.contains(query, true) || it.pkg.contains(query, true) }
-            progress.visibility = View.GONE
-            statePanel.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
-            status.text = if (loaded.isEmpty()) getString(R.string.auto_apps_empty) else getString(R.string.auto_apps_no_results)
-            adapter.submitList(visible)
-        }
-        search.doAfterTextChanged {
-            query = it.toString()
-            filter()
-        }
-        addFooterCancel()
-        addFooterAction(R.string.auto_apps_save, true) {
-            val ctx = requireContext()
-            KeyViewerPreferences.prefs(ctx).edit()
-                .putStringSet(KeyViewerPreferences.KEY_ALLOWED_APPS, draft.toSet())
-                .apply()
-            KeyViewerPreferences.sendOverlayBroadcast(ctx, KeyViewerPreferences.ACTION_UPDATE_CONFIG)
-            dismiss()
-        }
-
-        if (apps != null) {
-            filter()
-            if (apps!!.isEmpty()) addFooterAction(R.string.auto_apps_retry, false) { apps = null; render() }
-        } else if (loadJob?.isActive != true) {
-            val context = requireContext().applicationContext
-            loadJob = lifecycleScope.launch {
-                try {
-                    apps = withContext(Dispatchers.IO) {
-                        val pm = context.packageManager
-                        pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-                            .filter { it.activityInfo.packageName != context.packageName }
-                            .distinctBy { it.activityInfo.packageName }
-                            .map {
-                                val pkg = it.activityInfo.packageName
-                                App(
-                                    runCatching { it.loadLabel(pm).toString() }.getOrDefault(pkg),
-                                    pkg,
-                                    runCatching { it.loadIcon(pm) }.getOrNull()
-                                )
-                            }
-                            .sortedWith(compareBy<App> { it.label.lowercase(Locale.ROOT) }.thenBy { it.pkg })
-                    }
-                    filter()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    progress.visibility = View.GONE
-                    status.setText(R.string.auto_apps_load_error)
-                } finally {
-                    loadJob = null
-                }
-            }
-        }
-    }
-
-    private fun showKeyboard(view: View) {
-        dialog?.window?.setSoftInputMode(
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
-                WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
-        )
-        view.post {
-            val imm = context?.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return@post
-            imm.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
-        }
-    }
-
-    private fun addFooterCancel() = addFooterAction(R.string.auto_apps_cancel, false) { dismiss() }
-
-    private fun addFooterAction(label: Int, primary: Boolean, action: () -> Unit) {
-        val b = Button(requireContext()).apply {
-            setText(label)
-            isAllCaps = false
-            minHeight = dp(48)
-            setOnClickListener { action() }
-            if (primary) {
-                setTextColor(0xFFE5D9FF.toInt())
-                backgroundTintList = ColorStateList.valueOf(0xFF49356D.toInt())
-            } else {
-                setTextColor(0xFFD8C7FF.toInt())
-            }
-        }
-        footer.addView(
-            b,
-            LinearLayout.LayoutParams(0, dp(48), if (primary) 1f else 0f).apply {
-                if (!primary) {
-                    width = dp(104)
-                    marginEnd = dp(8)
-                }
-            }
-        )
-    }
-
-    private fun button(label: Int, primary: Boolean, action: () -> Unit): Button = Button(requireContext()).apply {
-        setText(label)
-        isAllCaps = false
-        minHeight = dp(48)
-        setOnClickListener { action() }
-        if (primary) {
-            setTextColor(0xFFE5D9FF.toInt())
-            backgroundTintList = ColorStateList.valueOf(0xFF49356D.toInt())
-        }
-    }
-
-    private fun card(background: Int, stroke: Int?): MaterialCardView = MaterialCardView(requireContext()).apply {
-        setCardBackgroundColor(background)
-        radius = dp(14).toFloat()
-        strokeWidth = dp(1)
-        strokeColor = stroke?.let { resources.getColor(it, null) } ?: 0xFFFFC857.toInt()
-    }
-
-    private fun settingsError() = Toast.makeText(requireContext(), R.string.auto_apps_settings_error, Toast.LENGTH_LONG).show()
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-
-    private inner class AppAdapter(private val changed: () -> Unit) : ListAdapter<App, AppHolder>(object : DiffUtil.ItemCallback<App>() {
-        override fun areItemsTheSame(old: App, new: App) = old.pkg == new.pkg
-        override fun areContentsTheSame(old: App, new: App) = old == new
-    }) {
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AppHolder = AppHolder(
-            CheckBox(parent.context).apply {
-                layoutParams = RecyclerView.LayoutParams(-1, -2).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
-                minHeight = dp(72)
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                setBackgroundResource(R.drawable.auto_apps_row)
-                buttonTintList = ColorStateList.valueOf(resources.getColor(R.color.md3_primary, null))
-                compoundDrawablePadding = dp(12)
-            }
-        )
 
         override fun onBindViewHolder(holder: AppHolder, position: Int) {
-            val app = getItem(position)
-            holder.row.apply {
-                setOnCheckedChangeListener(null)
-                text = SpannableString("${app.label}\n${app.pkg}").apply {
-                    setSpan(StyleSpan(Typeface.BOLD), 0, app.label.length, 0)
-                    setSpan(RelativeSizeSpan(0.78f), app.label.length + 1, length, 0)
-                    setSpan(ForegroundColorSpan(0xFFBDB8C8.toInt()), app.label.length + 1, length, 0)
+            val item = getItem(position)
+            holder.bind(item)
+        }
+
+        override fun onViewRecycled(holder: AppHolder) {
+            holder.iconJob?.cancel()
+            holder.iconJob = null
+            super.onViewRecycled(holder)
+        }
+
+        private inner class AppHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            private val card: MaterialCardView = itemView.findViewById(R.id.cardAppRow)
+            private val iconView: ImageView = itemView.findViewById(R.id.ivAppIcon)
+            private val nameView: TextView = itemView.findViewById(R.id.tvAppName)
+            private val pkgView: TextView = itemView.findViewById(R.id.tvAppPackage)
+            private val gameBadge: TextView = itemView.findViewById(R.id.tvGameBadge)
+            private val checkBox: MaterialCheckBox = itemView.findViewById(R.id.cbAppSelected)
+
+            var boundPkg: String = ""
+            var iconJob: Job? = null
+
+            init {
+                gameBadge.background = GradientDrawable().apply {
+                    setColor(0xFF134E4A.toInt())
+                    cornerRadius = dp(6).toFloat()
+                    setStroke(dp(1), 0x662DD4BF)
                 }
-                isChecked = app.pkg in draft
-                val size = (40 * resources.displayMetrics.density).toInt()
-                app.icon?.setBounds(0, 0, size, size)
-                setCompoundDrawablesRelative(app.icon, null, null, null)
-                setOnCheckedChangeListener { _, checked ->
-                    if (checked) draft.add(app.pkg) else draft.remove(app.pkg)
-                    changed()
+            }
+
+            fun bind(item: AutoAppItem) {
+                boundPkg = item.pkg
+                iconJob?.cancel()
+                nameView.text = item.label
+                pkgView.text = item.pkg
+                gameBadge.visibility = if (item.isGame) View.VISIBLE else View.GONE
+
+                val cachedIcon = iconCache.get(item.pkg)
+                if (cachedIcon != null) {
+                    iconView.setImageDrawable(cachedIcon)
+                } else {
+                    iconView.setImageResource(android.R.drawable.sym_def_app_icon)
+                    iconJob = lifecycleScope.launch {
+                        val loadedIcon = withContext(Dispatchers.IO) {
+                            runCatching { pm.getApplicationIcon(item.pkg) }.getOrNull()
+                        }
+                        if (loadedIcon != null) {
+                            iconCache.put(item.pkg, loadedIcon)
+                            if (boundPkg == item.pkg) {
+                                iconView.setImageDrawable(loadedIcon)
+                            }
+                        }
+                    }
                 }
+
+                applyCheckedStyle(item.pkg in draft)
+                card.setOnClickListener {
+                    val nowChecked = if (item.pkg in draft) {
+                        draft.remove(item.pkg)
+                        false
+                    } else {
+                        draft.add(item.pkg)
+                        true
+                    }
+                    applyCheckedStyle(nowChecked)
+                    updateSelectionSummary()
+                    if (activeFilter == AutoAppFilter.SELECTED) {
+                        applyFilter()
+                    }
+                }
+            }
+
+            private fun applyCheckedStyle(checked: Boolean) {
+                checkBox.isChecked = checked
+                card.setCardBackgroundColor(if (checked) 0xFF29223B.toInt() else 0xFF1E1E28.toInt())
+                card.strokeColor = if (checked) 0xFF8B5CF6.toInt() else 0xFF2D2D3D.toInt()
             }
         }
     }
-
-    private class AppHolder(val row: CheckBox) : RecyclerView.ViewHolder(row)
 
     override fun onDestroyView() {
         loadJob?.cancel()
         loadJob = null
+        iconCache.evictAll()
         super.onDestroyView()
     }
 }

@@ -10,4 +10,11 @@
     <string name="hitbox_editor_discard_message">Your unsaved changes will be lost.</string>
     <string name="hitbox_editor_discard">Discard</string>
     <string name="hitbox_editor_cancel">Cancel</string>
+    <string name="hitbox_editor_show_toolbar">Controls</string>
+    <string name="hitbox_editor_hide_toolbar">Hide toolbar</string>
+    <string name="hitbox_editor_move_toolbar">Move top / bottom</string>
+    <string name="hitbox_editor_options">Frame &amp; background</string>
+    <string name="hitbox_editor_snap">Snap edges</string>
+    <string name="hitbox_editor_fit_frame">Fit evenly to frame</string>
+    <string name="hitbox_editor_status_dims">Hitbox %1$s (%2$d×%3$d)</string>
 </resources>

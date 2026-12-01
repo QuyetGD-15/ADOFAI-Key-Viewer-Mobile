@@ -14,4 +14,19 @@
 <string name="permission_open_settings">접근성 설정 열기</string>
 <string name="permission_manage">설정에서 관리</string>
 <string name="permission_close">닫기</string>
+<string name="permission_battery_title">배터리 최적화 · 백그라운드</string>
+<string name="permission_battery_ready">제한 없음 · 백그라운드 안정</string>
+<string name="permission_battery_needed">배터리 최적화 켜짐 · 백그라운드 종료 위험</string>
+<string name="permission_battery_restricted">백그라운드 제한됨 · 해제 필요</string>
+<string name="permission_battery_purpose">시스템이 Key Viewer 오버레이와 게임별 자동 켜기 서비스를 강제 종료하지 않도록 배터리 최적화를 끄세요.</string>
+<string name="permission_battery_steps">1. 아래의 지금 최적화 끄기를 누르세요.\n2. 허용 / 제한 없음을 선택하세요.\n3. 여기로 돌아오면 상태가 자동으로 확인됩니다.</string>
+<string name="permission_battery_xiaomi_steps">1. 아래의 지금 최적화 끄기를 누르세요.\n2. 시스템 창에서 허용을 누르거나 MIUI/HyperOS 배터리 설정에서 제한 없음을 선택하세요.\n3. 여기로 돌아와 자동 확인 결과를 보세요.</string>
+<string name="permission_battery_scope">Key Viewer는 오버레이 또는 앱별 자동 전환이 켜져 있을 때만 백그라운드에서 실행되어 불필요한 배터리를 소모하지 않습니다.</string>
+<string name="permission_battery_fix_now">지금 최적화 끄기</string>
+<string name="permission_battery_manage">배터리 설정 확인</string>
+<string name="permission_notifications_title">알림 · 빠른 제어</string>
+<string name="permission_notifications_purpose">오버레이가 실행 중일 때 Key Viewer 및 터치 표시 빠른 전환 알림을 표시하려면 알림 권한이 필요합니다.</string>
+<string name="permission_notifications_steps">1. 아래의 알림 설정 열기를 누르세요.\n2. Key Viewer Overlay의 알림 허용을 켜세요.\n3. 돌아와서 오버레이 스위치를 다시 켜세요.</string>
+<string name="permission_notifications_btn">알림 설정 열기</string>
+<string name="permission_steps_heading">설정 방법</string>
 </resources>

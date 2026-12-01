@@ -22,4 +22,10 @@
     <string name="auto_apps_xiaomi_short">MIUI/HyperOSはバックグラウンド動作を制限する場合があります。自動表示されない場合は、Key Viewerのバッテリー設定で「制限なし」を選択してください。</string>
     <string name="auto_apps_picker_hint">自動表示するアプリを選択</string>
     <string name="auto_apps_xiaomi_title">Xiaomi/POCO端末への注意</string>
+    <string name="auto_apps_filter_all">すべて</string>
+    <string name="auto_apps_filter_games">ゲーム</string>
+    <string name="auto_apps_filter_selected">選択済み</string>
+    <string name="auto_apps_clear_all">クリア</string>
+    <string name="auto_apps_game_badge">Game</string>
+    <string name="auto_apps_no_selected">選択されたアプリはありません。</string>
 </resources>

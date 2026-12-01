@@ -10,4 +10,11 @@
     <string name="hitbox_editor_discard_message">Kaydedilmemiş değişiklikler kaybolacak.</string>
     <string name="hitbox_editor_discard">Sil</string>
     <string name="hitbox_editor_cancel">İptal</string>
+    <string name="hitbox_editor_show_toolbar">Kontroller</string>
+    <string name="hitbox_editor_hide_toolbar">Araç çubuğunu gizle</string>
+    <string name="hitbox_editor_move_toolbar">Üst / alt konuma taşı</string>
+    <string name="hitbox_editor_options">Çerçeve ve arka plan</string>
+    <string name="hitbox_editor_snap">Kenarlara yapıştır</string>
+    <string name="hitbox_editor_fit_frame">Çerçeveye eşit yerleştir</string>
+    <string name="hitbox_editor_status_dims">Alan %1$s (%2$d×%3$d)</string>
 </resources>

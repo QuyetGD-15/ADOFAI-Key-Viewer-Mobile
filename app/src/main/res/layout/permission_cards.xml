@@ -1,40 +1,389 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
     android:orientation="vertical">
 
+    <!-- 1. Shizuku (Touch input) -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/cardShizuku"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginBottom="12dp" android:clickable="true" android:focusable="true"
-        android:contentDescription="@string/permission_shizuku_title"
-        app:cardBackgroundColor="#1E1E1E" app:cardCornerRadius="24dp" app:cardElevation="0dp" app:strokeWidth="0dp">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp">
-            <LinearLayout android:id="@+id/permissionShizukuHeader" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:minHeight="48dp">
-                <TextView android:id="@+id/tvStatus" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/permission_shizuku_title" android:textColor="@color/white" android:textSize="20sp" android:textStyle="bold" />
-                <View android:id="@+id/dotShizukuStatus" android:layout_width="12dp" android:layout_height="12dp" android:layout_marginEnd="8dp" android:background="@drawable/bg_permission_status_dot" android:importantForAccessibility="no" />
-                <com.google.android.material.button.MaterialButton android:id="@+id/btnTouchInfo" style="@style/Widget.Material3.Button.TextButton" android:layout_width="48dp" android:layout_height="48dp" android:minWidth="48dp" android:minHeight="48dp" android:padding="0dp" android:text="@string/touch_setup_info_symbol" android:contentDescription="@string/permission_shizuku_title" app:backgroundTint="@color/permission_info_background" app:rippleColor="@color/permission_info_ripple" app:cornerRadius="14dp" />
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        app:cardBackgroundColor="#1B1B24"
+        app:cardCornerRadius="18dp"
+        app:cardElevation="0dp"
+        app:strokeColor="#33FFFFFF"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="18dp"
+            android:paddingVertical="14dp">
+
+            <LinearLayout
+                android:id="@+id/permissionShizukuHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <View
+                    android:id="@+id/dotShizukuStatus"
+                    android:layout_width="10dp"
+                    android:layout_height="10dp"
+                    android:layout_marginEnd="10dp"
+                    android:background="@drawable/bg_permission_status_dot" />
+
+                <TextView
+                    android:id="@+id/tvStatus"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/permission_shizuku_title"
+                    android:textColor="@color/white"
+                    android:textSize="15.5sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnTouchInfo"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:contentDescription="@string/permission_shizuku_title"
+                    android:insetLeft="0dp"
+                    android:insetTop="0dp"
+                    android:insetRight="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="40dp"
+                    android:minHeight="40dp"
+                    android:padding="0dp"
+                    app:backgroundTint="@color/permission_info_background"
+                    app:cornerRadius="12dp"
+                    app:icon="@drawable/ic_info_outline"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconSize="18dp"
+                    app:iconTint="#E5E7EB"
+                    app:rippleColor="@color/permission_info_ripple" />
             </LinearLayout>
-            <LinearLayout android:id="@+id/detailsShizuku" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/permission_shizuku_purpose" android:textColor="#BBFFFFFF" android:textSize="14sp" android:layout_marginTop="4dp" />
-                <TextView android:id="@+id/tvShizukuStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:textColor="@color/md3_primary" android:text="@string/shizuku_status_checking" android:textStyle="bold" />
-                <com.google.android.material.button.MaterialButton android:id="@+id/btnCheck" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:layout_marginTop="12dp" android:textAllCaps="false" android:text="@string/permission_shizuku_allow" />
+
+            <LinearLayout
+                android:id="@+id/detailsShizuku"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvShizukuStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="10dp"
+                    android:text="@string/permission_shizuku_unavailable"
+                    android:textColor="#D1D5DB"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCheck"
+                    style="@style/CompactNeonButtonStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:text="@string/permission_shizuku_allow" />
             </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <com.google.android.material.card.MaterialCardView android:id="@+id/cardAccessibility" android:layout_width="match_parent" android:layout_height="wrap_content" android:clickable="true" android:focusable="true" android:contentDescription="@string/overlay_accessibility_title" app:cardBackgroundColor="#1E1E1E" app:cardCornerRadius="24dp" app:cardElevation="0dp" app:strokeWidth="0dp">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp">
-            <LinearLayout android:id="@+id/permissionAccessibilityHeader" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:minHeight="48dp">
-                <TextView android:id="@+id/tvAccessibilityTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/overlay_accessibility_title" android:textColor="@color/white" android:textSize="20sp" android:textStyle="bold" />
-                <View android:id="@+id/dotAccessibilityStatus" android:layout_width="12dp" android:layout_height="12dp" android:layout_marginEnd="8dp" android:background="@drawable/bg_permission_status_dot" android:importantForAccessibility="no" />
-                <com.google.android.material.button.MaterialButton android:id="@+id/btnAccessibilityInfo" style="@style/Widget.Material3.Button.TextButton" android:layout_width="48dp" android:layout_height="48dp" android:minWidth="48dp" android:minHeight="48dp" android:padding="0dp" android:text="@string/touch_setup_info_symbol" android:contentDescription="@string/overlay_accessibility_title" app:backgroundTint="@color/permission_info_background" app:rippleColor="@color/permission_info_ripple" app:cornerRadius="14dp" />
+    <!-- 2. Accessibility Service (Overlay window & Hardware keys) -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardAccessibility"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        app:cardBackgroundColor="#1B1B24"
+        app:cardCornerRadius="18dp"
+        app:cardElevation="0dp"
+        app:strokeColor="#33FFFFFF"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="18dp"
+            android:paddingVertical="14dp">
+
+            <LinearLayout
+                android:id="@+id/permissionAccessibilityHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <View
+                    android:id="@+id/dotAccessibilityStatus"
+                    android:layout_width="10dp"
+                    android:layout_height="10dp"
+                    android:layout_marginEnd="10dp"
+                    android:background="@drawable/bg_permission_status_dot" />
+
+                <TextView
+                    android:id="@+id/tvAccessibilityTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/overlay_accessibility_title"
+                    android:textColor="@color/white"
+                    android:textSize="15.5sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnAccessibilityInfo"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:contentDescription="@string/overlay_accessibility_title"
+                    android:insetLeft="0dp"
+                    android:insetTop="0dp"
+                    android:insetRight="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="40dp"
+                    android:minHeight="40dp"
+                    android:padding="0dp"
+                    app:backgroundTint="@color/permission_info_background"
+                    app:cornerRadius="12dp"
+                    app:icon="@drawable/ic_info_outline"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconSize="18dp"
+                    app:iconTint="#E5E7EB"
+                    app:rippleColor="@color/permission_info_ripple" />
             </LinearLayout>
-            <LinearLayout android:id="@+id/detailsAccessibility" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/permission_accessibility_purpose" android:textColor="#BBFFFFFF" android:textSize="14sp" android:layout_marginTop="4dp" />
-                <TextView android:id="@+id/tvAccessibilityStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:textColor="@color/md3_primary" android:text="@string/overlay_accessibility_required" android:textStyle="bold" />
-                <com.google.android.material.button.MaterialButton android:id="@+id/btnAccessibility" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:layout_marginTop="12dp" android:textAllCaps="false" android:text="@string/permission_open_settings" />
+
+            <LinearLayout
+                android:id="@+id/detailsAccessibility"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvAccessibilityStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="10dp"
+                    android:text="@string/overlay_accessibility_required"
+                    android:textColor="#D1D5DB"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnAccessibility"
+                    style="@style/CompactNeonButtonStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:text="@string/permission_open_settings" />
+            </LinearLayout>
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- 3. Battery Optimization / Background Restriction (smart: collapses green when already disabled) -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardBattery"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        app:cardBackgroundColor="#1B1B24"
+        app:cardCornerRadius="18dp"
+        app:cardElevation="0dp"
+        app:strokeColor="#33FFFFFF"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="18dp"
+            android:paddingVertical="14dp">
+
+            <LinearLayout
+                android:id="@+id/permissionBatteryHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <View
+                    android:id="@+id/dotBatteryStatus"
+                    android:layout_width="10dp"
+                    android:layout_height="10dp"
+                    android:layout_marginEnd="10dp"
+                    android:background="@drawable/bg_permission_status_dot" />
+
+                <TextView
+                    android:id="@+id/tvBatteryTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/permission_battery_title"
+                    android:textColor="@color/white"
+                    android:textSize="15.5sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnBatteryInfo"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:contentDescription="@string/permission_battery_title"
+                    android:insetLeft="0dp"
+                    android:insetTop="0dp"
+                    android:insetRight="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="40dp"
+                    android:minHeight="40dp"
+                    android:padding="0dp"
+                    app:backgroundTint="@color/permission_info_background"
+                    app:cornerRadius="12dp"
+                    app:icon="@drawable/ic_info_outline"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconSize="18dp"
+                    app:iconTint="#E5E7EB"
+                    app:rippleColor="@color/permission_info_ripple" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/detailsBattery"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvBatteryStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="10dp"
+                    android:text="@string/permission_battery_needed"
+                    android:textColor="#FFD54F"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnBatterySettings"
+                    style="@style/Widget.Material3.Button"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="@string/permission_battery_fix_now"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textStyle="bold"
+                    app:backgroundTint="#33F59E0B"
+                    app:cornerRadius="12dp"
+                    app:icon="@drawable/ic_battery_alert"
+                    app:iconSize="18dp"
+                    app:iconTint="#FFD54F"
+                    app:strokeColor="#66F59E0B"
+                    app:strokeWidth="1dp" />
+            </LinearLayout>
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- 4. Notifications (Android 13+, shown only while missing so toggle controls work smoothly) -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardNotifications"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        android:visibility="gone"
+        app:cardBackgroundColor="#1B1B24"
+        app:cardCornerRadius="18dp"
+        app:cardElevation="0dp"
+        app:strokeColor="#44EF9A9A"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="18dp"
+            android:paddingVertical="14dp">
+
+            <LinearLayout
+                android:id="@+id/permissionNotificationsHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <View
+                    android:id="@+id/dotNotificationsStatus"
+                    android:layout_width="10dp"
+                    android:layout_height="10dp"
+                    android:layout_marginEnd="10dp"
+                    android:background="@drawable/bg_permission_status_dot" />
+
+                <TextView
+                    android:id="@+id/tvNotificationsTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/permission_notifications_title"
+                    android:textColor="@color/white"
+                    android:textSize="15.5sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnNotificationsInfo"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:contentDescription="@string/permission_notifications_title"
+                    android:insetLeft="0dp"
+                    android:insetTop="0dp"
+                    android:insetRight="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="40dp"
+                    android:minHeight="40dp"
+                    android:padding="0dp"
+                    app:backgroundTint="@color/permission_info_background"
+                    app:cornerRadius="12dp"
+                    app:icon="@drawable/ic_info_outline"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconSize="18dp"
+                    app:iconTint="#E5E7EB"
+                    app:rippleColor="@color/permission_info_ripple" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/detailsNotifications"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvNotificationsStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="10dp"
+                    android:text="@string/permission_notifications_purpose"
+                    android:textColor="#D1D5DB"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnNotifications"
+                    style="@style/CompactNeonButtonStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:text="@string/permission_notifications_btn"
+                    app:icon="@drawable/ic_notifications"
+                    app:iconSize="18dp" />
             </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>

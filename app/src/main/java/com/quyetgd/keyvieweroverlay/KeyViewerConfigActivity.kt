@@ -3,10 +3,7 @@ package com.quyetgd.keyvieweroverlay
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -39,14 +36,11 @@ import com.quyetgd.keyvieweroverlay.data.KeyViewerSettings
 import com.quyetgd.keyvieweroverlay.overlay.KeyViewerRenderer
 import com.quyetgd.keyvieweroverlay.ui.AlignmentCanvasView
 import com.quyetgd.keyvieweroverlay.ui.AspectRatioPreset
+import com.quyetgd.keyvieweroverlay.ui.ConfigBackgroundLoader
 import com.quyetgd.keyvieweroverlay.ui.ViewerAlignmentMath
 import com.quyetgd.keyvieweroverlay.ui.suppressCrossOrientationTransition
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.FileOutputStream
 import java.util.Locale
 import kotlin.math.abs
 
@@ -588,15 +582,10 @@ class KeyViewerConfigActivity : AppCompatActivity() {
     }
 
     private fun importAndApplyBackground(uri: Uri) {
-        val targetFile = KeyViewerPreferences.configBackgroundFile(this)
         val maxEdge = screenWidthPx.toInt().coerceIn(1280, 2560)
         lifecycleScope.launch {
             val bitmap = try {
-                withContext(Dispatchers.IO) {
-                    val decoded = decodeSampledBitmapFromUri(uri, maxEdge) ?: return@withContext null
-                    saveCompressedPreview(decoded, targetFile)
-                    decoded
-                }
+                ConfigBackgroundLoader.importFromUri(this@KeyViewerConfigActivity, uri, maxEdge)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -616,19 +605,8 @@ class KeyViewerConfigActivity : AppCompatActivity() {
     }
 
     private fun loadSavedBackgroundAsync() {
-        val file = KeyViewerPreferences.configBackgroundFile(this)
-        if (!file.exists()) {
-            setBackgroundControlsVisible(false)
-            return
-        }
         lifecycleScope.launch {
-            val bitmap = withContext(Dispatchers.IO) {
-                try {
-                    BitmapFactory.decodeFile(file.absolutePath)
-                } catch (_: Exception) {
-                    null
-                }
-            }
+            val bitmap = ConfigBackgroundLoader.loadSaved(this@KeyViewerConfigActivity)
             if (isFinishing || isDestroyed) {
                 bitmap?.recycle()
                 return@launch
@@ -643,12 +621,8 @@ class KeyViewerConfigActivity : AppCompatActivity() {
     }
 
     private fun clearSavedBackground() {
-        val file = KeyViewerPreferences.configBackgroundFile(this)
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                if (file.exists()) file.delete()
-            } catch (_: Exception) {
-            }
+        lifecycleScope.launch {
+            ConfigBackgroundLoader.deleteSaved(this@KeyViewerConfigActivity)
         }
         alignmentCanvas.setBackgroundImage(null)
         setBackgroundControlsVisible(false)
@@ -658,43 +632,6 @@ class KeyViewerConfigActivity : AppCompatActivity() {
         val vis = if (hasBackground) View.VISIBLE else View.GONE
         btnClearBackground.visibility = vis
         bgOpacityContainer.visibility = vis
-    }
-
-    private fun decodeSampledBitmapFromUri(uri: Uri, maxEdgePx: Int): Bitmap? {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val source = ImageDecoder.createSource(contentResolver, uri)
-            return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val largest = maxOf(info.size.width, info.size.height)
-                if (largest > maxEdgePx && largest > 0) {
-                    val scale = maxEdgePx.toFloat() / largest.toFloat()
-                    decoder.setTargetSize(
-                        (info.size.width * scale).toInt().coerceAtLeast(1),
-                        (info.size.height * scale).toInt().coerceAtLeast(1)
-                    )
-                }
-            }
-        }
-        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, boundsOpts) }
-        val maxDim = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
-        var sample = 1
-        while (maxDim / sample > maxEdgePx) {
-            sample *= 2
-        }
-        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-        return contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
-    }
-
-    private fun saveCompressedPreview(bitmap: Bitmap, dest: File) {
-        val temp = File(dest.parentFile, "${dest.name}.tmp")
-        FileOutputStream(temp).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
-        }
-        if (!temp.renameTo(dest)) {
-            temp.copyTo(dest, overwrite = true)
-            temp.delete()
-        }
     }
 
     private fun findKeyLaneAtRaw(rawX: Float, rawY: Float): Int {

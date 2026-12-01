@@ -22,4 +22,10 @@
     <string name="auto_apps_xiaomi_short">MIUI/HyperOS có thể hạn chế ứng dụng chạy nền. Hãy chọn “Không hạn chế” cho Key Viewer nếu tính năng tự động bật không hoạt động.</string>
     <string name="auto_apps_picker_hint">Chọn các ứng dụng cần tự động hiển thị lớp phủ</string>
     <string name="auto_apps_xiaomi_title">Lưu ý cho máy Xiaomi/POCO</string>
+    <string name="auto_apps_filter_all">Tất cả</string>
+    <string name="auto_apps_filter_games">Trò chơi</string>
+    <string name="auto_apps_filter_selected">Đã chọn</string>
+    <string name="auto_apps_clear_all">Bỏ chọn</string>
+    <string name="auto_apps_game_badge">Game</string>
+    <string name="auto_apps_no_selected">Chưa chọn ứng dụng nào.</string>
 </resources>

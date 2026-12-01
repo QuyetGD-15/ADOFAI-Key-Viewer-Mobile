@@ -10,4 +10,11 @@
     <string name="hitbox_editor_discard_message">Các thay đổi chưa lưu sẽ bị mất.</string>
     <string name="hitbox_editor_discard">Bỏ thay đổi</string>
     <string name="hitbox_editor_cancel">Hủy</string>
+    <string name="hitbox_editor_show_toolbar">Điều khiển</string>
+    <string name="hitbox_editor_hide_toolbar">Ẩn thanh điều khiển</string>
+    <string name="hitbox_editor_move_toolbar">Chuyển lên / xuống</string>
+    <string name="hitbox_editor_options">Khung &amp; ảnh nền</string>
+    <string name="hitbox_editor_snap">Hút dính cạnh</string>
+    <string name="hitbox_editor_fit_frame">Dàn đều theo khung</string>
+    <string name="hitbox_editor_status_dims">Vùng %1$s (%2$d×%3$d)</string>
 </resources>

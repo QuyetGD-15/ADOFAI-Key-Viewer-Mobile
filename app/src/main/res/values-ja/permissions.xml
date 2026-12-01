@@ -14,4 +14,19 @@
 <string name="permission_open_settings">ユーザー補助設定を開く</string>
 <string name="permission_manage">設定で管理</string>
 <string name="permission_close">閉じる</string>
+<string name="permission_battery_title">バッテリー最適化 · バックグラウンド</string>
+<string name="permission_battery_ready">制限なし · バックグラウンド安定</string>
+<string name="permission_battery_needed">最適化が有効 · 強制終了の恐れあり</string>
+<string name="permission_battery_restricted">バックグラウンド制限中 · 解除が必要</string>
+<string name="permission_battery_purpose">ゲーム中のオーバーレイや自動切替サービスがシステムに終了されないよう、バッテリー最適化を無効にしてください。</string>
+<string name="permission_battery_steps">1. 下の「今すぐ最適化を無効にする」を押します。\n2. 許可 / 制限なしを選択します。\n3. ここに戻ると状態が自動更新されます。</string>
+<string name="permission_battery_xiaomi_steps">1. 下の「今すぐ最適化を無効にする」を押します。\n2. ダイアログが出たら許可を選び、MIUI/HyperOS の場合はバッテリー設定で「制限なし」を選択します。\n3. ここに戻って自動確認を待ちます。</string>
+<string name="permission_battery_scope">Key Viewer はオーバーレイまたはアプリ自動切替が有効な間のみバックグラウンドで動作し、無駄な電力を消費しません。</string>
+<string name="permission_battery_fix_now">今すぐ最適化を無効にする</string>
+<string name="permission_battery_manage">バッテリー設定を確認</string>
+<string name="permission_notifications_title">通知 · クイック操作</string>
+<string name="permission_notifications_purpose">オーバーレイ動作中に Key Viewer やタップ表示のクイック切替通知を表示するため、通知権限が必要です。</string>
+<string name="permission_notifications_steps">1. 下の「通知設定を開く」を押します。\n2. Key Viewer Overlay の通知を許可します。\n3. 戻ってオーバーレイスイッチを再度オンにします。</string>
+<string name="permission_notifications_btn">通知設定を開く</string>
+<string name="permission_steps_heading">設定手順</string>
 </resources>

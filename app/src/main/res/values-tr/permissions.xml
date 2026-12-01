@@ -14,4 +14,19 @@
 <string name="permission_open_settings">Erişilebilirlik ayarlarını aç</string>
 <string name="permission_manage">Ayarlarda yönet</string>
 <string name="permission_close">Kapat</string>
+<string name="permission_battery_title">Pil optimizasyonu · Arka plan</string>
+<string name="permission_battery_ready">Kısıtlama yok · Arka planda kararlı</string>
+<string name="permission_battery_needed">Pil optimizasyonu açık · Kapanabilir</string>
+<string name="permission_battery_restricted">Arka plan kısıtlı · Açılması gerekiyor</string>
+<string name="permission_battery_purpose">Sistemin Key Viewer üst katmanını ve oyuna göre otomatik başlatma hizmetini arka planda kapatmaması için pil optimizasyonunu kapatın.</string>
+<string name="permission_battery_steps">1. Aşağıdaki Şimdi optimizasyonu kapat düğmesine dokunun.\n2. İzin ver / Kısıtlama yok seçeneğini seçin.\n3. Buraya döndüğünüzde durum otomatik olarak yenilenir.</string>
+<string name="permission_battery_xiaomi_steps">1. Aşağıdaki Şimdi optimizasyonu kapat düğmesine dokunun.\n2. Sistem iletişim kutusu çıkarsa İzin ver deyin veya MIUI/HyperOS pil ayarlarında Kısıtlama yok seçin.\n3. Otomatik doğrulama için buraya dönün.</string>
+<string name="permission_battery_scope">Key Viewer yalnızca üst katman veya uygulama algılama etkinken arka planda çalışır, gereksiz pil tüketmez.</string>
+<string name="permission_battery_fix_now">Şimdi optimizasyonu kapat</string>
+<string name="permission_battery_manage">Pil ayarlarını denetle</string>
+<string name="permission_notifications_title">Bildirimler · Hızlı denetim</string>
+<string name="permission_notifications_purpose">Üst katman etkinken Key Viewer ve Dokunuşları Göster hızlı anahtar bildirimini göstermek için bildirim izni gerekir.</string>
+<string name="permission_notifications_steps">1. Aşağıdaki Bildirim ayarlarını aç düğmesine dokunun.\n2. Key Viewer Overlay için bildirimlere izin ver seçeneğini açın.\n3. Geri dönüp üst katman anahtarını tekrar açın.</string>
+<string name="permission_notifications_btn">Bildirim ayarlarını aç</string>
+<string name="permission_steps_heading">Nasıl açılır</string>
 </resources>

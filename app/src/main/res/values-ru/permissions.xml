@@ -14,4 +14,19 @@
 <string name="permission_open_settings">Открыть специальные возможности</string>
 <string name="permission_manage">Управление в настройках</string>
 <string name="permission_close">Закрыть</string>
+<string name="permission_battery_title">Оптимизация батареи · Фон</string>
+<string name="permission_battery_ready">Без ограничений · Стабильная работа в фоне</string>
+<string name="permission_battery_needed">Включена оптимизация · Возможна выгрузка</string>
+<string name="permission_battery_restricted">Фон ограничен · Требуется разрешение</string>
+<string name="permission_battery_purpose">Отключите оптимизацию батареи, чтобы Android не закрывал оверлей Key Viewer и автозапуск для игр в фоне.</string>
+<string name="permission_battery_steps">1. Нажмите «Отключить оптимизацию» ниже.\n2. Выберите «Разрешить» / «Без ограничений».\n3. Вернитесь назад — статус обновится автоматически.</string>
+<string name="permission_battery_xiaomi_steps">1. Нажмите «Отключить оптимизацию» ниже.\n2. Нажмите «Разрешить» в диалоге или выберите «Без ограничений» в настройках батареи MIUI/HyperOS.\n3. Вернитесь сюда для автоматической проверки.</string>
+<string name="permission_battery_scope">Key Viewer работает в фоне только при активном оверлее или автозапуске по приложениям и не расходует заряд впустую.</string>
+<string name="permission_battery_fix_now">Отключить оптимизацию</string>
+<string name="permission_battery_manage">Проверить настройки батареи</string>
+<string name="permission_notifications_title">Уведомления · Быстрое управление</string>
+<string name="permission_notifications_purpose">Разрешение на уведомления нужно для панели быстрого переключения Key Viewer и показа касаний при активном оверлее.</string>
+<string name="permission_notifications_steps">1. Нажмите «Открыть настройки уведомлений» ниже.\n2. Включите разрешение уведомлений для Key Viewer Overlay.\n3. Вернитесь и снова включите оверлей.</string>
+<string name="permission_notifications_btn">Открыть настройки уведомлений</string>
+<string name="permission_steps_heading">Как включить</string>
 </resources>

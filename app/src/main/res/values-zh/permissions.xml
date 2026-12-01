@@ -14,4 +14,19 @@
 <string name="permission_open_settings">打开无障碍设置</string>
 <string name="permission_manage">在设置中管理</string>
 <string name="permission_close">关闭</string>
+<string name="permission_battery_title">电池优化 · 后台运行</string>
+<string name="permission_battery_ready">无限制 · 后台运行稳定</string>
+<string name="permission_battery_needed">已开启电池优化 · 后台可能被关闭</string>
+<string name="permission_battery_restricted">后台受限 · 需要重新放行</string>
+<string name="permission_battery_purpose">关闭电池优化，防止系统在后台关闭 Key Viewer 悬浮层或按游戏自动开启服务。</string>
+<string name="permission_battery_steps">1. 点击下方的“立即关闭优化”。\n2. 选择“允许” / “无限制（No restrictions）”。\n3. 返回此页面后系统将自动检测状态。</string>
+<string name="permission_battery_xiaomi_steps">1. 点击下方的“立即关闭优化”。\n2. 如弹出系统确认框请点击允许，或在 MIUI/HyperOS 省电策略中选择“无限制”。\n3. 返回此处等待自动检测。</string>
+<string name="permission_battery_scope">Key Viewer 仅在开启悬浮层或按应用自动切换时在后台运行，不会额外消耗电量。</string>
+<string name="permission_battery_fix_now">立即关闭优化</string>
+<string name="permission_battery_manage">检查电池设置</string>
+<string name="permission_notifications_title">通知 · 快捷控制</string>
+<string name="permission_notifications_purpose">悬浮层运行时需要通知权限，以显示 Key Viewer 与显示触摸位置的快捷开关通知。</string>
+<string name="permission_notifications_steps">1. 点击下方的“打开通知设置”。\n2. 为 Key Viewer Overlay 开启允许通知。\n3. 返回并重新开启悬浮层开关。</string>
+<string name="permission_notifications_btn">打开通知设置</string>
+<string name="permission_steps_heading">操作步骤</string>
 </resources>

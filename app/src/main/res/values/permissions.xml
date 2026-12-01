@@ -14,4 +14,19 @@
 <string name="permission_open_settings">Mở Cài đặt Trợ năng</string>
 <string name="permission_manage">Quản lý trong Cài đặt</string>
 <string name="permission_close">Đóng</string>
+<string name="permission_battery_title">Tối ưu pin · Chạy nền</string>
+<string name="permission_battery_ready">Không hạn chế · Chạy nền ổn định</string>
+<string name="permission_battery_needed">Đang bật tối ưu pin · Có thể bị tắt ngầm</string>
+<string name="permission_battery_restricted">Đã bị hạn chế chạy nền · Cần mở lại</string>
+<string name="permission_battery_purpose">Tắt tối ưu pin để hệ thống không đóng dịch vụ Key Viewer và giữ tính năng tự động bật theo game luôn ổn định.</string>
+<string name="permission_battery_steps">1. Nhấn Tắt tối ưu pin ngay bên dưới.\n2. Chọn Cho phép / Không hạn chế (No restrictions).\n3. Quay lại đây, hệ thống sẽ tự kiểm tra và xác nhận trạng thái mới.</string>
+<string name="permission_battery_xiaomi_steps">1. Nhấn Tắt tối ưu pin ngay bên dưới.\n2. Chọn Cho phép nếu hộp thoại hệ thống hiện ra, hoặc chọn Không hạn chế (No restrictions) trong cài đặt Pin MIUI/HyperOS.\n3. Quay lại đây để hệ thống tự kiểm tra lại.</string>
+<string name="permission_battery_scope">Key Viewer chỉ chạy nền khi bạn bật lớp phủ hoặc sử dụng tính năng tự động theo ứng dụng, không tiêu thụ pin ngầm thừa thãi.</string>
+<string name="permission_battery_fix_now">Tắt tối ưu pin ngay</string>
+<string name="permission_battery_manage">Kiểm tra cài đặt pin</string>
+<string name="permission_notifications_title">Thông báo · Điều khiển nhanh</string>
+<string name="permission_notifications_purpose">Cần quyền thông báo để hiển thị thanh thông báo bật/tắt nhanh Key Viewer và Show Touches khi lớp phủ đang hoạt động.</string>
+<string name="permission_notifications_steps">1. Nhấn Mở Cài đặt thông báo bên dưới.\n2. Bật Cho phép thông báo cho Key Viewer Overlay.\n3. Quay lại và bật lại công tắc lớp phủ.</string>
+<string name="permission_notifications_btn">Mở Cài đặt thông báo</string>
+<string name="permission_steps_heading">Các bước thực hiện</string>
 </resources>
