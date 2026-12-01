@@ -22,7 +22,9 @@ class CounterBoxView @JvmOverloads constructor(
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.RIGHT
+    }
     private val boxRect = RectF()
 
     private var labelText: String = ""
@@ -83,6 +85,7 @@ class CounterBoxView @JvmOverloads constructor(
         padLeftPx = paddingLeftPx
         padRightPx = paddingRightPx
         valueAlign = align
+        valuePaint.textAlign = align
         labelPaint.textAlign = if (horizontal) Paint.Align.LEFT else Paint.Align.CENTER
         refreshLabelMetrics()
         invalidate()
@@ -223,12 +226,35 @@ class CounterBoxView @JvmOverloads constructor(
         labelPaint.color = textColor
         valuePaint.color = textColor
 
+        val inset = strokeWidthPx
+        val clipSave = canvas.save()
+        canvas.clipRect(
+            inset,
+            inset,
+            (w - inset).coerceAtLeast(inset),
+            (h - inset).coerceAtLeast(inset)
+        )
+
         if (horizontalLayout) {
             val contentW = (w - padLeftPx - padRightPx).coerceAtLeast(1f)
+            val maxH = (h - inset * 2f).coerceAtLeast(1f) * 0.92f
             val labelDrawW = if (showLabel && labelText.isNotEmpty()) {
-                val ly = h * 0.5f - (labelAscent + labelDescent) * 0.5f
-                canvas.drawText(labelText, padLeftPx, ly, labelPaint)
-                labelWidth
+                val labelH = (labelDescent - labelAscent).coerceAtLeast(1f)
+                val maxLabelW = (contentW * 0.6f).coerceAtLeast(1f)
+                val lScaleX = if (labelWidth > maxLabelW && labelWidth > 0f) maxLabelW / labelWidth else 1f
+                val lScaleY = if (labelH > maxH) maxH / labelH else 1f
+                val lScale = minOf(lScaleX, lScaleY)
+                if (lScale < 1f) {
+                    canvas.save()
+                    canvas.translate(padLeftPx, h * 0.5f)
+                    canvas.scale(lScale, lScale)
+                    canvas.drawText(labelText, 0f, -(labelAscent + labelDescent) * 0.5f, labelPaint)
+                    canvas.restore()
+                } else {
+                    val ly = h * 0.5f - (labelAscent + labelDescent) * 0.5f
+                    canvas.drawText(labelText, padLeftPx, ly, labelPaint)
+                }
+                labelWidth * lScale
             } else {
                 0f
             }
@@ -236,65 +262,76 @@ class CounterBoxView @JvmOverloads constructor(
             if (charCount > 0) {
                 val valueAreaW = (contentW - labelDrawW).coerceAtLeast(1f)
                 val maxW = valueAreaW * 0.9f
-                val vy = h * 0.5f - (valueAscent + valueDescent) * 0.5f
+                val valueH = (valueDescent - valueAscent).coerceAtLeast(1f)
+                val vScaleX = if (valueWidth > maxW && valueWidth > 0f) maxW / valueWidth else 1f
+                val vScaleY = if (valueH > maxH) maxH / valueH else 1f
+                val vScale = minOf(vScaleX, vScaleY)
                 val vx = when (valueAlign) {
                     Paint.Align.LEFT -> padLeftPx + labelDrawW + valueAreaW * 0.05f
                     Paint.Align.RIGHT -> w - padRightPx - valueAreaW * 0.05f
                     else -> padLeftPx + labelDrawW + valueAreaW * 0.5f
                 }
-                if (valueWidth > maxW && valueWidth > 0f) {
-                    val scale = maxW / valueWidth
+                if (vScale < 1f) {
                     canvas.save()
-                    canvas.translate(vx, vy)
-                    canvas.scale(scale, scale)
-                    canvas.drawText(digitChars, 0, charCount, 0f, 0f, valuePaint)
+                    canvas.translate(vx, h * 0.5f)
+                    canvas.scale(vScale, vScale)
+                    canvas.drawText(digitChars, 0, charCount, 0f, -(valueAscent + valueDescent) * 0.5f, valuePaint)
                     canvas.restore()
                 } else {
+                    val vy = h * 0.5f - (valueAscent + valueDescent) * 0.5f
                     canvas.drawText(digitChars, 0, charCount, vx, vy, valuePaint)
                 }
             }
         } else {
             val cx = w * 0.5f
-            val labelH = if (showLabel && labelText.isNotEmpty()) (labelDescent - labelAscent) else 0f
-            val valueH = if (charCount > 0) (valueDescent - valueAscent) else 0f
+            val availH = (h - inset * 2f).coerceAtLeast(1f) * 0.94f
+            val labelH = if (showLabel && labelText.isNotEmpty()) (labelDescent - labelAscent).coerceAtLeast(0f) else 0f
+            val valueH = if (charCount > 0) (valueDescent - valueAscent).coerceAtLeast(0f) else 0f
             val totalH = labelH + valueH
-            var cursorY = (h - totalH) * 0.5f
+            val fitScaleY = if (totalH > availH && totalH > 0f) availH / totalH else 1f
+            var cursorY = (h - totalH * fitScaleY) * 0.5f
 
             if (showLabel && labelText.isNotEmpty()) {
-                val maxLabelW = w * 0.9f
-                val ly = cursorY - labelAscent
-                if (labelWidth > maxLabelW && labelWidth > 0f) {
-                    val scale = maxLabelW / labelWidth
+                val maxLabelW = (w - inset * 2f).coerceAtLeast(1f) * 0.9f
+                val lScaleX = if (labelWidth > maxLabelW && labelWidth > 0f) maxLabelW / labelWidth else 1f
+                val lScale = minOf(lScaleX, fitScaleY)
+                val slotH = labelH * fitScaleY
+                if (lScale < 1f) {
                     canvas.save()
-                    canvas.translate(cx, ly)
-                    canvas.scale(scale, scale)
-                    canvas.drawText(labelText, 0f, 0f, labelPaint)
+                    canvas.translate(cx, cursorY + slotH * 0.5f)
+                    canvas.scale(lScale, lScale)
+                    canvas.drawText(labelText, 0f, -(labelAscent + labelDescent) * 0.5f, labelPaint)
                     canvas.restore()
                 } else {
+                    val ly = cursorY - labelAscent
                     canvas.drawText(labelText, cx, ly, labelPaint)
                 }
-                cursorY += labelH
+                cursorY += slotH
             }
 
             if (charCount > 0) {
-                val maxValueW = w * 0.9f
-                val vy = cursorY - valueAscent
+                val innerW = (w - inset * 2f).coerceAtLeast(1f)
+                val maxValueW = innerW * 0.9f
+                val vScaleX = if (valueWidth > maxValueW && valueWidth > 0f) maxValueW / valueWidth else 1f
+                val vScale = minOf(vScaleX, fitScaleY)
+                val slotH = valueH * fitScaleY
                 val vx = when (valueAlign) {
-                    Paint.Align.LEFT -> w * 0.05f
-                    Paint.Align.RIGHT -> w * 0.95f
+                    Paint.Align.LEFT -> inset + innerW * 0.05f
+                    Paint.Align.RIGHT -> w - inset - innerW * 0.05f
                     else -> cx
                 }
-                if (valueWidth > maxValueW && valueWidth > 0f) {
-                    val scale = maxValueW / valueWidth
+                if (vScale < 1f) {
                     canvas.save()
-                    canvas.translate(vx, vy)
-                    canvas.scale(scale, scale)
-                    canvas.drawText(digitChars, 0, charCount, 0f, 0f, valuePaint)
+                    canvas.translate(vx, cursorY + slotH * 0.5f)
+                    canvas.scale(vScale, vScale)
+                    canvas.drawText(digitChars, 0, charCount, 0f, -(valueAscent + valueDescent) * 0.5f, valuePaint)
                     canvas.restore()
                 } else {
+                    val vy = cursorY - valueAscent
                     canvas.drawText(digitChars, 0, charCount, vx, vy, valuePaint)
                 }
             }
         }
+        canvas.restoreToCount(clipSave)
     }
 }
